@@ -423,9 +423,8 @@ function poolByggOm(omgangar, r) {
 
 // Hur långt varje lag har kommit. Räknar med de resultat som finns hittills.
 // Ger vilka som går till A–D, vinster/förluster per lag och vart varje lag har kommit.
-// abc = true: ABC-system utan skiljematch (två vinster → A, en vinst → B, två förluster → C)
-function poolUtfall(omgangar, abc) {
-  const cuper = abc ? { A: [], B: [], C: [] } : { A: [], B: [], C: [], D: [] };
+function poolUtfall(omgangar) {
+  const cuper = { A: [], B: [], C: [], D: [] };
   const lage = new Map(), vinster = new Map(), forluster = new Map();
   const plus = (karta, id) => karta.set(id, (karta.get(id) || 0) + 1);
   for (const o of omgangar) for (const m of o) {
@@ -440,14 +439,6 @@ function poolUtfall(omgangar, abc) {
   for (const pi of pooler) {
     const vm = hitta('vinn', pi), fm = hitta('forl', pi), sm = hitta('sista', pi);
     if (klarM(vm)) gar('A', vinnareAv(vm));
-    if (abc) {
-      if (klarM(vm)) gar('B', forlorareAv(vm));
-      if (klarM(fm)) { gar('B', vinnareAv(fm)); gar('C', forlorareAv(fm)); }
-      // Pool om tre: förloraren i första matchen "vinner" mot den lediga platsen
-      const start = omgangar[0].find(m => m.pool === pi && m.typ === 'start');
-      if (!fm && klarM(vm) && klarM(start)) gar('B', forlorareAv(start));
-      continue;
-    }
     if (klarM(fm)) gar('D', forlorareAv(fm));
     if (klarM(sm)) { gar('B', vinnareAv(sm)); gar('C', forlorareAv(sm)); }
   }
@@ -456,16 +447,14 @@ function poolUtfall(omgangar, abc) {
 
 // Slutspelen efter poolspelet. Lagen seedas efter ranking. Varje slutspel har högst ett lag
 // per pool, så poolkamrater kan aldrig mötas. Slutspel med färre än två lag hoppas över.
-function poolCuper(omgangar, lag, abc) {
-  const u = poolUtfall(omgangar, abc);
-  const poolAv = id => omgangar[0].find(m => m.a === id || m.b === id).pool;
+function poolCuper(omgangar, lag) {
+  const u = poolUtfall(omgangar);
   const poang = id => lag.find(l => l.id === id);
   return Object.entries(u.cuper)
     .map(([bokstav, ids]) => [bokstav, ids.filter(id => !poang(id).utgatt)])
     .filter(([, ids]) => ids.length >= 2).map(([bokstav, ids]) => {
     const ordnade = [...ids].sort((x, y) => poang(y).poang - poang(x).poang || poang(x).nr - poang(y).nr);
-    // I ABC-systemet går två lag från samma pool till B: de lottas in på var sin halva
-    return cupUndvikGrupp(skapaCup(bokstav + '-slutspel', ordnade), poolAv);
+    return skapaCup(bokstav + '-slutspel', ordnade);
   });
 }
 

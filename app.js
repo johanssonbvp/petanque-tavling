@@ -5,7 +5,7 @@ const NYCKEL = 'swissbucholz_v1';
 const nyTavling = () => ({
   namn: '', lag: [], ranking: {}, antalOmgangar: 0, banor: 12,
   omgangar: [], varningar: [], cuper: [], datum: '', ledare: '', domare: '',
-  spelform: 'schweizer', pooler: [], antalGrupper: 4, sparadeResultat: [] // 'schweizer', 'pool', 'grupp', 'abc' eller 'cup'
+  spelform: 'schweizer', pooler: [], antalGrupper: 4, sparadeResultat: [] // 'schweizer', 'pool', 'grupp' eller 'cup'
 });
 
 // Allt sparas i webbläsaren, så att inget försvinner om du stänger sidan
@@ -66,9 +66,8 @@ const aktivaLag = () => T.lag.filter(l => !l.utgatt);
 const klar = o => o.every(m => m.b === null || (m.sa !== null && m.sb !== null));
 const grundspelKlart = () => T.omgangar.length === T.antalOmgangar && T.omgangar.every(klar);
 const harCupresultat = () => T.cuper.some(c => Object.values(c.resultat).some(r => !r.wo)); // walkover räknas inte som spelat
-const arAbc = () => T.spelform === 'abc';
 const arCup = () => T.spelform === 'cup'; // direktutslagning
-const arPool = () => T.spelform === 'pool' || arAbc(); // båda spelas i pooler om fyra
+const arPool = () => T.spelform === 'pool';
 const startad = () => T.omgangar.length > 0 || (arCup() && T.cuper.length > 0);
 const arGrupp = () => T.spelform === 'grupp';
 const harGrupper = () => arPool() || arGrupp(); // båda delar upp lagen i grupper (T.pooler)
@@ -77,7 +76,7 @@ const GRUPPNAMN = () => arGrupp() ? 'Grupper' : 'Pooler';
 const gruppRonder = () => { const s = Math.ceil(T.lag.length / Math.max(1, T.antalGrupper)); return s % 2 ? s : s - 1; };
 const POOLTYP = { start: 'Match 1', vinn: 'Vinnarmatch', forl: 'Förlorarmatch', sista: 'Avgörande match', fri: 'Fri', grupp: 'Gruppspel' };
 // Förslag på antal omgångar: poolspel har alltid tre, schweizer räknas ut efter antal lag
-const foreslagOmgangar = () => arCup() ? 0 : arAbc() ? 2 : arPool() ? 3 : arGrupp() ? (T.lag.length >= 2 ? gruppRonder() : 0) : (T.lag.length > 1 ? Math.ceil(Math.log2(T.lag.length)) : 0);
+const foreslagOmgangar = () => arCup() ? 0 : arPool() ? 3 : arGrupp() ? (T.lag.length >= 2 ? gruppRonder() : 0) : (T.lag.length > 1 ? Math.ceil(Math.log2(T.lag.length)) : 0);
 
 // ---------- Filer ----------
 
@@ -274,7 +273,7 @@ function sattResultat(i) {
 function skapaSlutspel() {
   if (arPool()) { // slutspelen fylls av poolerna
     if (harCupresultat() && !confirm('Slutspelets resultat raderas. Fortsätta?')) return;
-    T.cuper = poolCuper(T.omgangar, T.lag, arAbc());
+    T.cuper = poolCuper(T.omgangar, T.lag);
     cupBanor(T.cuper, T.banor);
     spara(); rita();
     return;
@@ -379,7 +378,7 @@ function vyStart() {
     <h2>Tävlingen</h2>
     <p class="rad"><label>Namn <input id="namn" size="40" value="${esc(T.namn)}"></label>
       <label>Spelform <select id="spelform" ${last ? 'disabled' : ''}>
-        ${[['schweizer', 'Schweizer'], ['pool', 'Poolspel'], ['grupp', 'Gruppspel'], ['abc', 'ABC-system'], ['cup', 'Direktutslagning']]
+        ${[['schweizer', 'Schweizer'], ['pool', 'Poolspel'], ['grupp', 'Gruppspel'], ['cup', 'Direktutslagning']]
           .map(([v, text]) => `<option value="${v}" ${T.spelform === v ? 'selected' : ''}>${text}</option>`).join('')}</select></label>
       ${arGrupp() ? `<label>Grupper <input id="antalGrupper" class="litet" type="number" min="1" value="${T.antalGrupper}" ${last ? 'disabled' : ''}></label>` : ''}
       <label>Omgångar <input id="antalOmg" class="litet" type="number" min="1" value="${T.antalOmgangar || ''}" ${harGrupper() || arCup() ? 'disabled' : ''}></label>
@@ -390,7 +389,7 @@ function vyStart() {
       ${!last && T.lag.length > 1 && !(arPool() && T.lag.length < 6) && !(arGrupp() && T.lag.length < 2 * T.antalGrupper) && !(arCup() && T.lag.length < 4) ? `<button class="huvud" data-gor="lotta">${arCup() ? 'Lotta slutspelet' : 'Lotta omgång 1'}</button>` : ''}
     </p>
     ${arGrupp() ? `<p class="liten">Gruppspel: alla möter alla i gruppen. ${T.lag.length && T.lag.length < 2 * T.antalGrupper ? '<strong>Varje grupp behöver minst 2 lag, välj färre grupper.</strong>' : T.lag.length ? `${T.antalGrupper} grupper med ${Math.floor(T.lag.length / T.antalGrupper)}–${Math.ceil(T.lag.length / T.antalGrupper)} lag, ${gruppRonder()} omgångar.` : ''}</p>` : ''}
-    ${arPool() ? `<p class="liten">${arAbc() ? 'ABC-system: fyra lag per pool, två omgångar. Två vinster ger A, en vinst B, ingen vinst C.' : 'Poolspel: fyra lag per pool, tre omgångar.'} ${T.lag.length && T.lag.length < 6 ? '<strong>Minst 6 lag krävs.</strong>' : T.lag.length ? `${poolIndelning(T.lag.length).pooler} pooler${poolIndelning(T.lag.length).tre ? `, varav ${poolIndelning(T.lag.length).tre} med tre lag` : ''}.` : ''}</p>` : ''}
+    ${arPool() ? `<p class="liten">Poolspel: fyra lag per pool, tre omgångar. ${T.lag.length && T.lag.length < 6 ? '<strong>Minst 6 lag krävs.</strong>' : T.lag.length ? `${poolIndelning(T.lag.length).pooler} pooler${poolIndelning(T.lag.length).tre ? `, varav ${poolIndelning(T.lag.length).tre} med tre lag` : ''}.` : ''}</p>` : ''}
     ${arCup() ? '<p class="liten">Direktutslagning: seedat efter ranking. Förlorarna i första matchen spelar en B-turnering. Minst 4 lag.</p>' : ''}
     <p class="rad"><button data-gor="kopia">Spara tävlingen</button>
       <button data-gor="oppna">Öppna sparad tävling</button>
@@ -473,7 +472,7 @@ function vyGrupper() {
 function vyPooler() {
   if (arGrupp()) return vyGrupper();
   if (!T.omgangar.length) return '<section>Poolerna visas när första omgången är lottad.</section>';
-  const u = poolUtfall(T.omgangar, arAbc());
+  const u = poolUtfall(T.omgangar);
   return `<p class="rad dolj"><button class="huvud" data-gor="skriv">Skriv ut poolerna</button></p>
   ${T.pooler.map((ids, pi) => {
     const rader = ids.map(id => ({ l: lagMed(id), v: u.vinster.get(id) || 0, f: u.forluster.get(id) || 0, lage: u.lage.get(id) }))
@@ -513,7 +512,7 @@ function beraknaSlut() {
       const o = gruppOrdning(T.pooler, T.omgangar, T.lag);
       ordnade = o.map(r => r.id); vinsterAv = id => o.find(r => r.id === id).v;
     } else if (arPool()) {
-      const u = poolUtfall(T.omgangar, arAbc());
+      const u = poolUtfall(T.omgangar);
       ordnade = [...T.lag].sort((a, b) => b.poang - a.poang || a.nr - b.nr).map(l => l.id);
       vinsterAv = id => u.vinster.get(id) || 0;
     } else {
@@ -617,19 +616,19 @@ function cupTavla(cup) {
 
 // Poolspelets fördelning till A–D bestäms av poolerna, så här finns inget att fylla i
 function poolFordelning() {
-  const u = poolUtfall(T.omgangar, arAbc());
+  const u = poolUtfall(T.omgangar);
   const bokstaver = Object.keys(u.cuper);
   const antal = bokstaver.map(b => `${b}: ${u.cuper[b].length} lag`).join(', ');
   const enLag = bokstaver.filter(b => u.cuper[b].length === 1);
   return `<section class="dolj"><h2>Slutspel efter poolspelet</h2>
-    <p>${antal}. Lagen seedas efter ranking. ${arAbc() ? 'De två lagen i B från samma pool lottas in på var sin halva.' : 'Varje slutspel har högst ett lag från varje pool, så poolkamrater möts inte.'}</p>
+    <p>${antal}. Lagen seedas efter ranking. Varje slutspel har högst ett lag från varje pool, så poolkamrater möts inte.</p>
     ${enLag.length ? `<p class="liten">${enLag.join(', ')}-slutspelet har bara ett lag och spelas inte.</p>` : ''}
     <p class="rad"><button class="huvud" data-gor="slutspel">${T.cuper.length ? 'Gör om slutspelen' : 'Skapa slutspelen'}</button></p></section>`;
 }
 
 function vySlutspel() {
   if (arCup() && !T.cuper.length) return '<section>Tryck "Lotta slutspelet" på fliken Lag.</section>';
-  if (!grundspelKlart()) return `<section>Slutspelet skapas när alla ${arPool() ? 'poolomgångar' : 'omgångar i grundspelet'} är färdigspelade.</section>`;
+  if (!grundspelKlart()) return `<section>Slutspelet skapas när alla ${arPool() ? 'tre poolomgångar' : 'omgångar i grundspelet'} är färdigspelade.</section>`;
   if (!cupText) cupText = T.cuper.length ? T.cuper.map(c => c.platser.filter(p => p !== -1).length).join(', ') : '';
   return `${T.cuper.map(cupTavla).join('')}
   ${T.cuper.length ? `<p class="rad dolj"><button class="huvud" data-gor="tavla">Skriv ut alla slutspel</button>
