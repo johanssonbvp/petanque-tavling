@@ -16,6 +16,7 @@ let visadOmgang = Math.max(0, T.omgangar.length - 1);
 let cupText = '';
 let rattar = -1; // omgången som rättas just nu (-1 = ingen)
 let lista = 'anmalan'; // vald lista på fliken Listor
+let redigering = null; // laget som skrivs in eller ändras just nu
 
 // I Mac-appen finns ptApp (se electron/preload.js). I vanlig webbläsare finns den inte.
 const iApp = typeof window.ptApp !== 'undefined';
@@ -96,6 +97,7 @@ function lasInLag() {
   valjFil('.csv,.txt', (buffert, filnamn) => {
     const lag = tolkaLag(lasCsv(avkoda(buffert)));
     if (lag.length < 2) return alert('Hittade inga lag i filen.');
+    if (T.lag.length && !confirm(`Ersätta de ${T.lag.length} lag som redan finns med de ${lag.length} i filen? Ändringar du gjort för hand försvinner.`)) return;
     T.lag = lag;
     if (!T.namn) T.namn = filnamn.replace(/\.(csv|txt)$/i, '');
     T.antalOmgangar = foreslagOmgangar(); // förslag
@@ -368,6 +370,54 @@ function lagAterin(id) {
   spara(); rita();
 }
 
+// ---------- Skriva in och ändra lag ----------
+
+const tomSpelare = () => ({ fornamn: '', efternamn: '', licens: '', klubb: '' });
+
+// id = null betyder ett nytt lag
+function redigeraLag(id) {
+  const spelare = id === null ? [] : lagMed(id).spelare.map(s => ({ ...s }));
+  while (spelare.length < 3) spelare.push(tomSpelare());
+  redigering = { id, spelare, tavling: T };
+  rita();
+  $('lagform').scrollIntoView({ block: 'center' });
+  $('lagform').querySelector('input').focus();
+}
+
+function sparaLag() {
+  const ifyllda = redigering.spelare
+    .map(s => ({ fornamn: s.fornamn.trim(), efternamn: s.efternamn.trim(), licens: s.licens.trim(), klubb: s.klubb.trim().toUpperCase() }))
+    .filter(s => s.fornamn || s.efternamn || s.licens || s.klubb);
+  if (ifyllda.length < 2) return alert('Ett lag behöver minst två spelare.');
+  if (ifyllda.some(s => !s.fornamn || !s.efternamn)) return alert('Varje spelare behöver både förnamn och efternamn.');
+  if (ifyllda.some(s => !/^\d*$/.test(s.licens))) return alert('Licensnumret får bara innehålla siffror.');
+  const nytt = redigering.id === null;
+  const l = nytt ? { id: Math.max(-1, ...T.lag.map(x => x.id)) + 1, nr: Math.max(0, ...T.lag.map(x => x.nr)) + 1 } : lagMed(redigering.id);
+  l.spelare = ifyllda;
+  l.klubb = lagKlubb(ifyllda);
+  l.poang = lagPoang(l, T.ranking);
+  if (nytt) {
+    T.lag.push(l);
+    T.antalOmgangar = foreslagOmgangar();
+  }
+  redigering = null;
+  spara(); rita();
+  if (nytt) redigeraLag(null); // nästa lag kan skrivas in direkt
+}
+
+function lagFormular() {
+  if (redigering && redigering.tavling !== T) redigering = null; // en annan tävling har öppnats
+  if (redigering && redigering.id === null && startad()) redigering = null;
+  if (!redigering) return '';
+  const falt = [['fornamn', 'Förnamn'], ['efternamn', 'Efternamn'], ['licens', 'Licensnr'], ['klubb', 'Klubb']];
+  return `<section class="dolj" id="lagform"><h2>${redigering.id === null ? 'Nytt lag' : 'Ändra lag ' + lagMed(redigering.id).nr}</h2>
+    ${redigering.spelare.map((s, i) => `<p class="rad">${falt.map(([f, text]) =>
+      `<label>${text} <input data-spelare="${i}" data-falt="${f}" size="${f === 'licens' || f === 'klubb' ? 8 : 14}" value="${esc(s[f])}"></label>`).join('')}</p>`).join('')}
+    <p class="liten">Två eller tre spelare. Lämna den tredje raden tom för dubbel.</p>
+    <p class="rad"><button class="huvud" data-gor="sparalag">Spara laget</button>
+      <button data-gor="avbrytlag">${redigering.id === null ? 'Klar' : 'Avbryt'}</button></p></section>`;
+}
+
 // ---------- Vyer ----------
 
 function vyStart() {
@@ -386,6 +436,7 @@ function vyStart() {
     <p class="rad">
       <button data-gor="lag" ${last ? 'disabled' : ''}>Läs in lagfil (CSV)</button>
       <button data-gor="ranking" ${last ? 'disabled' : ''}>Läs in rankingfil (CSV)</button>
+      <button data-gor="nyttlag" ${last ? 'disabled' : ''}>Lägg till lag</button>
       ${!last && T.lag.length > 1 && !(arPool() && T.lag.length < 6) && !(arGrupp() && T.lag.length < 2 * T.antalGrupper) && !(arCup() && T.lag.length < 4) ? `<button class="huvud" data-gor="lotta">${arCup() ? 'Lotta slutspelet' : 'Lotta omgång 1'}</button>` : ''}
     </p>
     ${arGrupp() ? `<p class="liten">Gruppspel: alla möter alla i gruppen. ${T.lag.length && T.lag.length < 2 * T.antalGrupper ? '<strong>Varje grupp behöver minst 2 lag, välj färre grupper.</strong>' : T.lag.length ? `${T.antalGrupper} grupper med ${Math.floor(T.lag.length / T.antalGrupper)}–${Math.ceil(T.lag.length / T.antalGrupper)} lag, ${gruppRonder()} omgångar.` : ''}</p>` : ''}
@@ -395,6 +446,7 @@ function vyStart() {
       <button data-gor="oppna">Öppna sparad tävling</button>
       <button data-gor="rensa">Ny tävling</button></p>
   </section>
+  ${lagFormular()}
   ${T.lag.length ? `<section>
     <h2>${T.lag.length} lag</h2>
     <p class="liten dolj">Kontrollera att namn och klubbar ser rätt ut.
@@ -403,7 +455,7 @@ function vyStart() {
     ${T.lag.map(l => `<tr><td>${l.nr}</td>
       <td>${l.spelare.map(s => esc(`${s.fornamn} ${s.efternamn}`) + (l.klubb === 'MXD' ? ` <span class="liten">(${esc(s.klubb)})</span>` : '')).join(', ')}</td>
       <td>${esc(l.klubb)}${l.utgatt ? ' <span class="liten">utgått</span>' : ''}</td><td class="tal">${l.poang}</td>
-      <td class="dolj"><button data-gor="${l.utgatt ? 'aterin' : 'utga'}" data-i="${l.id}">${!last ? 'Ta bort' : l.utgatt ? 'Återinför' : 'Utgår'}</button></td></tr>`).join('')}
+      <td class="dolj"><button data-gor="andralag" data-i="${l.id}">Ändra</button> <button data-gor="${l.utgatt ? 'aterin' : 'utga'}" data-i="${l.id}">${!last ? 'Ta bort' : l.utgatt ? 'Återinför' : 'Utgår'}</button></td></tr>`).join('')}
     </table></section>` : ''}`;
 }
 
@@ -668,6 +720,8 @@ document.addEventListener('click', e => {
     lag: lasInLag, ranking: lasInRanking, kopia: sparaKopia, oppna: oppnaKopia, rensa,
     lotta, angra: angraLottning, slutspel: skapaSlutspel,
     angracup: () => { if (confirm('Ta bort lottningen?')) { T.cuper = []; flik = 'start'; spara(); rita(); } },
+    nyttlag: () => redigeraLag(null), andralag: () => redigeraLag(Number(i)),
+    sparalag: sparaLag, avbrytlag: () => { redigering = null; rita(); },
     utga: () => lagUtgar(Number(i)), aterin: () => lagAterin(Number(i)),
     // Slutspelssidan skrivs alltid ut som slutspelsträd (liggande, stort)
     skriv: () => {
@@ -700,7 +754,14 @@ document.addEventListener('change', e => {
 // Återgå till vanlig utskrift efteråt
 window.addEventListener('afterprint', efterUtskrift);
 
-document.addEventListener('input', e => { if (e.target.id === 'cupantal') cupText = e.target.value; });
+document.addEventListener('input', e => {
+  const d = e.target.dataset;
+  if (e.target.id === 'cupantal') cupText = e.target.value;
+  else if (d.spelare !== undefined) redigering.spelare[d.spelare][d.falt] = e.target.value;
+});
+
+// Retur sparar laget
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.spelare !== undefined) sparaLag(); });
 
 // Menyvalen i Mac-appen
 // Lotta nästa omgång från menyn: bara när förra omgången är färdigspelad (som knappen)

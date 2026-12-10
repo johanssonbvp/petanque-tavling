@@ -23,6 +23,12 @@ function lasCsv(text) {
 
 // Lagfil: fyra kolumner per spelare (förnamn, efternamn, licens, klubb).
 // En eventuell nummerkolumn först går också bra. Kontaktuppgifter sparas aldrig.
+// Lagets klubb: spelarnas gemensamma klubb, annars MXD
+function lagKlubb(spelare) {
+  const klubbar = [...new Set(spelare.map(s => s.klubb))];
+  return klubbar.length === 1 ? klubbar[0] : 'MXD';
+}
+
 function tolkaLag(rader) {
   const lag = [];
   for (const c of rader) {
@@ -33,12 +39,11 @@ function tolkaLag(rader) {
       spelare.push({ fornamn: c[i], efternamn: c[i + 1], licens: c[i + 2], klubb: c[i + 3].toUpperCase() });
     }
     if (spelare.length < 2) continue; // rubrikrad eller tom rad
-    const klubbar = [...new Set(spelare.map(s => s.klubb))];
     lag.push({
       id: lag.length,
       nr: harNummer ? Number(c[0]) : lag.length + 1, // annars anmälningsordningen
       spelare,
-      klubb: klubbar.length === 1 ? klubbar[0] : 'MXD',
+      klubb: lagKlubb(spelare),
       poang: 0
     });
   }
@@ -626,7 +631,7 @@ function cupWalkover(cuper, utgatt) {
 
 // Så att logiken kan provköras utanför webbläsaren
 if (typeof module !== 'undefined') {
-  module.exports = { avkoda, lasCsv, tolkaLag, tolkaRanking, lagPoang, tabell, sammaKlubb,
+  module.exports = { avkoda, lasCsv, lagKlubb, tolkaLag, tolkaRanking, lagPoang, tabell, sammaKlubb,
     lottaForsta, lottaNasta, lottaBanor, skapaCup, cupTrad, cupBanor, seedOrdning, slutresultat,
     poolIndelning, skapaPooler, poolForsta, poolNasta, poolUtfall, poolCuper, poolAterstall, poolByggOm,
     utslagning, forstaForlorare, walkover, cupWalkover, cupUndvikGrupp, skapaGrupper, gruppOmgangar, gruppRunda, gruppTabeller, gruppOrdning };
