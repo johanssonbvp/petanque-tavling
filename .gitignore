@@ -1,0 +1,10 @@
+# Byggs eller hämtas på nytt, behöver ingen historik
+electron/node_modules/
+electron/webb/
+electron/ikon.icns
+.DS_Store
+# Tävlingsfiler och listor med namn ska inte in i historiken
+*.csv
+*.json
+!electron/package.json
+!electron/package-lock.json

@@ -1,0 +1,124 @@
+/* Utseende för Petanque Tävling
+   Anslagstavla i klubbstugan: grusgrå vägg, vitt papper, bankritans gröna linjer och lillens gula.
+   Menyn står till vänster, tävlingens innehåll ligger som papper utan kort och skuggor. */
+:root {
+  --ink: #1d2420; --vagg: #d6d9d3; --papper: #fbfbf8; --linje: #c9ccc4; --dampad: #5b655e;
+  --gron: #2b5d46; --lille: #f0c02e; --rod: #b8392b;
+  --serif: "Iowan Old Style", "Palatino", Georgia, serif;
+  --sans: "Avenir Next", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; display: grid; grid-template-columns: 13rem minmax(0, 1fr); min-height: 100vh;
+  font-family: var(--sans); background: var(--vagg); color: var(--ink); line-height: 1.45; font-variant-numeric: tabular-nums; }
+
+/* Menyn till vänster */
+header { position: sticky; top: 0; height: 100vh; background: var(--ink); color: #eef0ea; padding: 22px 0 18px; display: flex; flex-direction: column; gap: 22px; }
+h1, h2 { font-family: var(--serif); font-weight: 700; letter-spacing: -.01em; }
+h1 { font-size: 1.35rem; line-height: 1.15; margin: 0; padding: 0 20px; }
+h2 { font-size: 1.7rem; line-height: 1.15; margin: 0 0 16px; }
+nav { display: flex; flex-direction: column; flex: 1; }
+nav button, nav button:hover:not(:disabled) { background: none; color: #c9cfc7; border: 0; border-left: 5px solid transparent; border-radius: 0; text-align: left; padding: 9px 20px 9px 15px; font-weight: 500; }
+nav button:hover:not(:disabled) { color: #fff; background: rgba(255,255,255,.07); }
+nav button.forst { margin-top: auto; } /* verktygen längst ner */
+nav button.aktiv { border-left-color: var(--lille); color: #fff; font-weight: 700; }
+nav button:not(.visa) { font-size: .9rem; }
+main { width: 100%; max-width: 62rem; padding: 30px 36px 60px; }
+.rad { display: flex; gap: 8px 10px; flex-wrap: wrap; align-items: center; margin: 0 0 16px; }
+
+/* Knappar och rutor */
+button { font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 2px; border: 1.5px solid var(--ink); background: transparent; color: var(--ink); cursor: pointer; }
+button:hover:not(:disabled) { background: var(--ink); color: var(--papper); }
+button.huvud, button.huvud:hover:not(:disabled) { background: var(--gron); color: #fff; border-color: var(--gron); }
+button.huvud:hover:not(:disabled) { background: #204a38; }
+button:disabled { opacity: .4; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--lille); outline-offset: 2px; }
+input, select { font: inherit; color: inherit; padding: 6px 8px; border: 1.5px solid var(--ink); border-radius: 2px; background: #fff; }
+label { color: var(--dampad); font-size: .9rem; }
+label input, label select { margin-left: 4px; color: var(--ink); font-size: 1rem; }
+/* Resultatrutor liknar siffrorna på en poängtavla */
+input.res { width: 64px; text-align: center; font-family: var(--serif); font-size: 1.25rem; font-weight: 700; padding: 3px 4px; }
+input.litet { width: 80px; }
+
+/* Papper: inga kort, bara ett blad med en grön ritad linje i kanten */
+section { background: var(--papper); border-left: 6px solid var(--gron); padding: 22px 28px 26px; margin-bottom: 22px; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 9px 10px 9px 0; border-bottom: 1px solid var(--linje); text-align: left; }
+th { font-size: .85rem; font-weight: 600; color: var(--dampad); border-bottom: 2px solid var(--ink); }
+tr:hover td { background: #f0f1ea; }
+td:first-child { font-family: var(--serif); font-weight: 700; font-size: 1.2em; width: 3.5em; }
+td.tal, th.tal { text-align: center; }
+.vinnare { font-weight: 700; }
+.liten { color: var(--dampad); font-size: .85rem; font-weight: 400; }
+.varning { background: #fbefc4; border-left: 6px solid var(--lille); padding: 10px 16px; margin-bottom: 18px; }
+
+/* Slutspelsträd */
+.trad { display: flex; gap: 22px; }
+.rond { display: flex; flex-direction: column; justify-content: space-around; gap: 10px; min-width: 250px; position: relative; padding-top: 30px; }
+/* Rubriken ligger utanför flödet, så att matcherna hamnar mitt emellan varandra */
+.rond > strong { position: absolute; top: 0; left: 0; font-family: var(--serif); font-size: 1.1em; }
+.cupmatch { border: 1.5px solid var(--ink); background: #fff; padding: 5px 9px; }
+.cupmatch div { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 2px 0; }
+.cupmatch .vinnare { box-shadow: -9px 0 0 -6px var(--gron); }
+.cupmatch input.res { width: 52px; padding: 1px; }
+
+/* Storbild: stor text, inga knappar */
+body.storbild { font-size: 1.5rem; grid-template-columns: 9rem minmax(0, 1fr); }
+body.storbild main { max-width: none; }
+body.storbild .dolj, body.storbild nav button:not(.visa) { display: none; }
+body.storbild input.res { border: none; background: none; color: inherit; }
+body.storbild header { padding-top: 14px; }
+body.storbild h1 { font-size: 1rem; }
+body.storbild nav button { font-size: 1rem; }
+
+/* Smal skärm: menyn blir en rad överst */
+@media (max-width: 760px) {
+  body, body.storbild { grid-template-columns: 1fr; }
+  header { position: static; height: auto; padding: 12px 0 0; gap: 8px; }
+  nav { flex-direction: row; flex-wrap: wrap; }
+  nav button, nav button:hover:not(:disabled) { border-left: 0; border-bottom: 4px solid transparent; padding: 8px 12px; }
+  nav button.aktiv { border-bottom-color: var(--lille); }
+  main { padding: 18px 14px 40px; }
+  section { padding: 16px; }
+}
+
+/* Lista för anslagstavlan, syns bara när den skrivs ut */
+.tavla { display: none; }
+.tavla th, .tavla td { border: 1px solid #000; padding: 4px 6px; height: 15mm; }
+.tavla th { height: auto; }
+.tavla .bana { text-align: center; font-size: 18pt; font-weight: 700; }
+.tavla .ruta { width: 20mm; text-align: center; font-size: 16pt; }
+body.tavelutskrift .tavla { display: block; }
+body.tavelutskrift main > :not(.tavla) { display: none !important; }
+body.encup .tavlatrad:not(.valdcup) { display: none; } /* bara det valda slutspelet */
+
+/* Slutspelsträd på anslagstavlan: liggande papper, ett blad per slutspel */
+@page tradsida { size: A4 landscape; margin: 8mm; }
+.tavlatrad { page: tradsida; break-after: page; }
+.tavlatrad:last-of-type { break-after: auto; }
+/* Trädet fyller hela det liggande bladet. Textstorleken (--pt) sätts efter antal matcher */
+body.tavelutskrift .tavlatrad { display: flex; flex-direction: column; height: 192mm; font-size: var(--pt, 10pt); color: #000; }
+.tavlatrad h2 { font-size: 1.7em; margin: 0 0 3mm; }
+.tavlatrad .trad { flex: 1; min-height: 0; gap: 3mm; align-items: stretch; padding-right: 1mm; }
+.tavlatrad .rond { flex: 1; min-width: 0; font-size: 1em; gap: .3em; padding-top: 1.8em; }
+.tavlatrad .rond:first-child { flex: 1.9; }
+.tavlatrad .rond:last-child { flex: .85; }
+.tavlatrad .rond > strong { font-size: 1.05em; }
+.tavlatrad .cupmatch { border: 1.5px solid #000; padding: .25em .5em; }
+.tavlatrad .cupmatch div { padding: .1em 0; gap: .6em; }
+.tavlatrad .cupmatch b { flex: none; width: 2.6em; height: 1.55em; border: 1.5px solid #000; text-align: center; }
+.tavlatrad .liten { font-size: .8em; color: #000; }
+
+/* Utskrift: bara innehållet */
+@media print {
+  header, .dolj { display: none !important; }
+  body { display: block; background: #fff; font-size: 11pt; }
+  main { padding: 0; max-width: none; }
+  section { border: none; padding: 0; background: none; overflow: visible; break-inside: auto; }
+  th { color: #000; border-bottom-color: #000; }
+  tr:hover td { background: none; }
+  .liten { color: #333; }
+  .cupmatch { border-width: 1px; box-shadow: none; }
+  .cupmatch .vinnare { box-shadow: none; }
+  input.res { border: none; border-bottom: 1px solid #000; border-radius: 0; background: none; }
+  .rond { min-width: 0; flex: 1; font-size: 9pt; }
+}

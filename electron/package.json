@@ -1,0 +1,11 @@
+{
+  "name": "swiss-bucholz",
+  "productName": "Petanque Tävling",
+  "version": "1.0.0",
+  "description": "Tävlingsprogram för petanque: schweizersystem med Buchholz",
+  "main": "main.js",
+  "private": true,
+  "devDependencies": {
+    "electron": "45.6.2"
+  }
+}
