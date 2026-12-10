@@ -4,7 +4,7 @@
 const NYCKEL = 'swissbucholz_v1';
 const nyTavling = () => ({
   namn: '', lag: [], ranking: {}, antalOmgangar: 0, banor: 12,
-  omgangar: [], varningar: [], cuper: [],
+  omgangar: [], varningar: [], cuper: [], datum: '', ledare: '', domare: '',
   spelform: 'schweizer', pooler: [], antalGrupper: 4, sparadeResultat: [] // 'schweizer', 'pool' eller 'grupp'
 });
 
@@ -21,7 +21,7 @@ let lista = 'anmalan'; // vald lista på fliken Listor
 const iApp = typeof window.ptApp !== 'undefined';
 
 // Namn på listorna (används på fliken Listor och i utskriftens filnamn)
-const LISTNAMN = [['anmalan', 'Lagen i anmälningsordning'], ['lagranking', 'Lagen efter ranking'], ['spelare', 'Spelarna efter ranking'], ['slut', 'Slutresultat']];
+const LISTNAMN = [['anmalan', 'Lagen i anmälningsordning'], ['lagranking', 'Lagen efter ranking'], ['spelare', 'Spelarna efter ranking'], ['slut', 'Slutresultat'], ['sbf', 'Rapport till SBF']];
 
 // Utskriftens titel blir filnamnet när man väljer "Spara som PDF": del + tävlingens namn
 function utskriftsTitel() {
@@ -152,6 +152,7 @@ function lotta() {
       T.pooler = skapaGrupper(T.lag, T.antalGrupper);
       if (!T.pooler) return alert('Varje grupp måste ha minst 2 lag. Välj färre grupper.');
       T.antalOmgangar = gruppOmgangar(T.pooler);
+      for (const x of T.lag) x.lott = Math.random(); // lottnummer, används bara om allt annat är lika
     }
     ut = { matcher: gruppRunda(T.pooler, T.omgangar.length), varning: '' };
   } else if (arPool()) {
@@ -252,7 +253,7 @@ function skapaSlutspel() {
   let start = 0;
   T.cuper = antal.map((n, i) => {
     const cup = skapaCup(String.fromCharCode(65 + i) + '-slutspel', ordnade.slice(start, start + n));
-    if (arGrupp()) cupUndvikGrupp(cup, id => T.pooler.findIndex(g => g.includes(id))); // gruppkamrater möts inte i första ronden
+    if (arGrupp()) cupUndvikGrupp(cup, id => T.pooler.findIndex(g => g.includes(id))); // gruppkamrater på olika halvor
     start += n;
     return cup;
   });
@@ -369,7 +370,7 @@ function vyGrupper() {
   return `<p class="rad dolj"><button class="huvud" data-gor="skriv">Skriv ut grupperna</button></p>
   ${tab.map((rader, gi) => `<section><h2>${esc(T.namn)} – grupp ${gi + 1}</h2>
     <table><tr><th>Plac</th><th>Lag</th><th>Klubb</th><th class="tal">Matcher</th><th class="tal">Vinster</th><th class="tal">Poäng</th><th class="tal">+/−</th></tr>
-    ${rader.map((r, i) => `<tr><td>${i + 1}</td><td>${lagNamn(lagMed(r.id))}</td><td>${esc(lagMed(r.id).klubb)}</td><td class="tal">${r.spelade}</td>
+    ${rader.map((r, i) => `<tr><td>${i + 1}</td><td>${lagNamn(lagMed(r.id))}${r.lottad ? ' <span class="liten">(placering lottad)</span>' : ''}</td><td>${esc(lagMed(r.id).klubb)}</td><td class="tal">${r.spelade}</td>
       <td class="tal">${r.v}</td><td class="tal">${r.plus}–${r.minus}</td><td class="tal">${r.plus - r.minus}</td></tr>`).join('')}
     </table></section>`).join('')}`;
 }
@@ -402,34 +403,56 @@ function vyTabell() {
   </table></section>`;
 }
 
+// Slutplaceringen. res är null tills grundspelet och alla slutspel är färdigspelade
+function beraknaSlut() {
+  let ordnade = null, vinsterAv = null;
+  if (grundspelKlart() && T.cuper.length) {
+    if (arGrupp()) { // grupplacering avgör ordningen för lag utanför slutspelen
+      const o = gruppOrdning(T.pooler, T.omgangar, T.lag);
+      ordnade = o.map(r => r.id); vinsterAv = id => o.find(r => r.id === id).v;
+    } else if (arPool()) {
+      const u = poolUtfall(T.omgangar);
+      ordnade = [...T.lag].sort((a, b) => b.poang - a.poang || a.nr - b.nr).map(l => l.id);
+      vinsterAv = id => u.vinster.get(id) || 0;
+    } else {
+      const t = tabell(T.lag, T.omgangar);
+      ordnade = t.map(r => r.lag.id);
+      vinsterAv = id => t.find(r => r.lag.id === id).vinster;
+    }
+  }
+  return { res: ordnade && slutresultat(T.cuper, ordnade), vinsterAv };
+}
+
+// Rapporten till SBF Online (TB § 5.16): de åtta främsta lagen, med klubb och licensnummer
+function vySbf(knappar) {
+  const { res } = beraknaSlut();
+  const rader = (res || []).slice(0, 8).flatMap(x => lagMed(x.id).spelare.map((s, i) =>
+    `<tr><td>${i ? '' : x.plac}</td><td>${esc(`${s.fornamn} ${s.efternamn}`)}</td><td>${esc(s.klubb)}</td><td>${s.licens ? esc(s.licens) : 'saknas'}</td></tr>`));
+  const falt = (id, text, typ) => `<label>${text} <input id="${id}" type="${typ}" value="${esc(T[id])}"></label>`;
+  return `${knappar}
+  <p class="rad dolj">${falt('datum', 'Datum', 'date')}${falt('ledare', 'Tävlingsledare', 'text')}${falt('domare', 'Domare', 'text')}</p>
+  <section><h2>${esc(T.namn)} – rapport till SBF</h2>
+  <p>Datum: <span data-visa="datum">${esc(T.datum)}</span><br>Tävlingsledare: <span data-visa="ledare">${esc(T.ledare)}</span><br>
+    Domare: <span data-visa="domare">${esc(T.domare)}</span><br>Antal deltagande lag: ${T.lag.length}</p>
+  ${res ? `<table><tr><th>Plac</th><th>Spelare</th><th>Klubb</th><th>Licensnummer</th></tr>${rader.join('')}</table>`
+    : '<p>Rapporten visas när grundspelet och alla slutspel är färdigspelade.</p>'}
+  <p class="liten dolj">Ska vara inrapporterad i SBF Online senast tre dagar efter tävlingen.</p></section>`;
+}
+
 // Utskrivbara listor. Bara den valda listan visas och skrivs ut
 function vyListor() {
   if (!T.lag.length) return '<section>Läs in en lagfil först.</section>';
   const spelarNamn = s => esc(`${s.fornamn} ${s.efternamn}`);
   const knappar = LISTNAMN;
   let rubrik = knappar.find(k => k[0] === lista)[1];
+  const knapprad = `<p class="rad dolj">${knappar.map(([id, text]) => `<button data-gor="lista" data-i="${id}" ${id === lista ? 'class="huvud"' : ''}>${text}</button>`).join('')}
+    <button data-gor="skriv">Skriv ut listan</button></p>`;
+  if (lista === 'sbf') return vySbf(knapprad);
   let huvud, rader;
   let tomt = '';
   if (lista === 'slut') {
     huvud = ['Plac', 'Lag', 'Klubb', 'Slutspel', arGrupp() ? 'Vinster i gruppspelet' : arPool() ? 'Vinster i poolspelet' : 'Vinster i grundspelet'];
-    let ordnade = null, vinsterAv = null;
-    if (grundspelKlart()) {
-      if (arGrupp()) { // grupplacering avgör ordningen för lag utanför slutspelen
-        const o = gruppOrdning(T.pooler, T.omgangar, T.lag);
-        if (T.cuper.length) { ordnade = o.map(r => r.id); vinsterAv = id => o.find(r => r.id === id).v; }
-      } else if (arPool()) { // alla slutspel måste vara skapade, annars finns ingen slutplacering
-        const u = poolUtfall(T.omgangar);
-        if (T.cuper.length) {
-          ordnade = [...T.lag].sort((a, b) => b.poang - a.poang || a.nr - b.nr).map(l => l.id);
-          vinsterAv = id => u.vinster.get(id) || 0;
-        }
-      } else {
-        const t = tabell(T.lag, T.omgangar);
-        ordnade = t.map(r => r.lag.id);
-        vinsterAv = id => t.find(r => r.lag.id === id).vinster;
-      }
-    }
-    const res = ordnade && slutresultat(T.cuper, ordnade);
+    const { res, vinsterAv } = beraknaSlut();
     if (!res) tomt = 'Slutresultatet visas när grundspelet och alla slutspel är färdigspelade.';
     rader = (res || []).map(x => {
       const l = lagMed(x.id);
@@ -446,8 +469,7 @@ function vyListor() {
     huvud = [lista === 'lagranking' ? 'Seedning' : 'Nr', 'Spelare', 'Klubb', 'Ranking'];
     rader = lag.map((l, i) => [lista === 'lagranking' ? i + 1 : l.nr, l.spelare.map(spelarNamn).join(', '), esc(l.klubb), l.poang]);
   }
-  return `<p class="rad dolj">${knappar.map(([id, text]) => `<button data-gor="lista" data-i="${id}" ${id === lista ? 'class="huvud"' : ''}>${text}</button>`).join('')}
-    <button data-gor="skriv">Skriv ut listan</button></p>
+  return `${knapprad}
   <section><h2>${esc(T.namn)} – ${rubrik.toLowerCase()}</h2>
   ${tomt ? `<p>${tomt}</p>` : ''}
   <table><tr>${huvud.map(h => `<th>${h}</th>`).join('')}</tr>
@@ -554,6 +576,10 @@ document.addEventListener('change', e => {
   if (t.classList.contains('res') && Number(t.value) > 13) { alert('Högst 13 poäng.'); return rita(); }
   if (t.dataset.match !== undefined) sattResultat(Number(t.dataset.match));
   else if (t.dataset.cup !== undefined) sattCupResultat(Number(t.dataset.cup), t.dataset.nyckel);
+  else if (['datum', 'ledare', 'domare'].includes(t.id)) {
+    T[t.id] = t.value; spara();
+    document.querySelector(`[data-visa="${t.id}"]`).textContent = t.value; // utan att rita om, så att markören blir kvar
+  }
   else if (t.id === 'namn') { T.namn = t.value; spara(); }
   else if (t.id === 'antalGrupper') { T.antalGrupper = Math.max(1, parseInt(t.value, 10) || 1); T.antalOmgangar = foreslagOmgangar(); spara(); rita(); }
   else if (t.id === 'spelform') { T.spelform = t.value; T.antalOmgangar = foreslagOmgangar(); spara(); rita(); }

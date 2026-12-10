@@ -192,42 +192,48 @@ function skapaCup(namn, idn) {
   return { namn, platser, resultat: {}, banor: {} };
 }
 
-// Byter plats på lag så att lag från samma grupp inte möts i första ronden (om det går).
-// Byter bara med det närmast seedade laget som löser båda matcherna. gruppAv(id) ger gruppnumret.
+// Flyttar om lag så att lag från samma grupp hamnar på olika halvor av slutspelet (då kan de
+// mötas först i finalen). Går inte det, möts de så sent som möjligt. Så få och så små flyttar
+// som möjligt, och de högst seedade flyttas helst inte. Lag med friplats byter bara sinsemellan.
 function cupUndvikGrupp(cup, gruppAv) {
   const p = cup.platser;
-  const par = i => i ^ 1; // motståndarens plats i första ronden
-  const lika = (x, y) => x >= 0 && y >= 0 && gruppAv(x) === gruppAv(y);
-  const rang = new Map(); // lagets seedning = ordning i den ursprungliga listan över platser
-  seedOrdning(p.length).forEach((sd, i) => { if (p[i] >= 0) rang.set(p[i], sd); });
-  for (let varv = 0; varv < 20; varv++) {
-    let andrat = false;
-    for (let i = 0; i < p.length; i += 2) {
-      if (!lika(p[i], p[i + 1])) continue;
-      const x = p[i + 1]; // den lägre seedade flyttas
-      let basta = -1, bastaAvstand = Infinity;
-      for (let j = 0; j < p.length; j++) {
-        if (j === i || j === i + 1 || p[j] < 0) continue;
-        const y = p[j], kompis = p[par(j)];
-        if (lika(y, p[i]) || lika(x, kompis)) continue;
-        if (kompis < 0) continue; // flytta inte lag som står över
-        const d = Math.abs(rang.get(x) - rang.get(y));
-        if (d < bastaAvstand) { bastaAvstand = d; basta = j; }
+  const seed = seedOrdning(p.length); // vilken seedning varje plats hör till
+  const rang = new Map();
+  p.forEach((id, i) => { if (id >= 0) rang.set(id, seed[i]); });
+  const ronder = Math.log2(p.length);
+  const kostnad = () => {
+    let k = 0;
+    for (let i = 0; i < p.length; i++) {
+      if (p[i] < 0) continue;
+      k += Math.abs(seed[i] - rang.get(p[i])) / rang.get(p[i]) / 1000; // flytt från sin seedning
+      for (let j = i + 1; j < p.length; j++) {
+        if (p[j] < 0 || gruppAv(p[i]) !== gruppAv(p[j])) continue;
+        const rond = 32 - Math.clz32(i ^ j); // ronden där de kan mötas, 1 = första
+        k += 4 ** (ronder - rond) - 1; // finalmöte kostar inget, tidigare möten mer
       }
-      if (basta >= 0) { [p[i + 1], p[basta]] = [p[basta], p[i + 1]]; andrat = true; }
     }
-    if (!andrat) break;
-  }
-  // Räcker inte det: pröva byten mellan alla lag som inte står över, behåll det som ger färre möten
-  const antalLika = () => { let r = 0; for (let i = 0; i < p.length; i += 2) if (lika(p[i], p[i + 1])) r++; return r; };
-  let nu = antalLika();
-  for (let f = 0; f < 5000 && nu > 0; f++) {
-    const i = Math.floor(Math.random() * p.length), j = Math.floor(Math.random() * p.length);
-    if (i === j || p[i] < 0 || p[j] < 0 || p[i ^ 1] < 0 || p[j ^ 1] < 0) continue;
+    return k;
+  };
+  const friplats = i => p[i ^ 1] < 0;
+  for (let varv = 0; varv < p.length * 2; varv++) {
+    let basta = kostnad(), byte = null;
+    for (let i = 0; i < p.length; i++) {
+      for (let j = i + 1; j < p.length; j++) {
+        if (p[i] < 0 || p[j] < 0 || friplats(i) !== friplats(j)) continue;
+        [p[i], p[j]] = [p[j], p[i]];
+        const k = kostnad();
+        if (k < basta - 1e-9) { basta = k; byte = [i, j]; }
+        [p[i], p[j]] = [p[j], p[i]];
+      }
+    }
+    if (!byte) break;
+    const [i, j] = byte;
     [p[i], p[j]] = [p[j], p[i]];
-    const ny = antalLika();
-    if (ny < nu) nu = ny; else [p[i], p[j]] = [p[j], p[i]];
   }
+  // Har ettan flyttats speglas hela trädet så att ettan står överst igen (samma möten som förut)
+  const etta = [...rang.keys()].find(id => rang.get(id) === 1);
+  const k = p.indexOf(etta);
+  if (k > 0) cup.platser = p.map((_, i) => p[i ^ k]);
   return cup;
 }
 
@@ -490,12 +496,43 @@ function gruppRunda(grupper, r) {
   return matcher;
 }
 
-// Tabell per grupp: vinster, sedan målskillnad (differens), sedan inbördes möte, sedan ranking.
-// Ger en lista per grupp med { id, v, f, plus, minus, spelade }
+// Delar en sorterad lista i klungor av lag som står helt lika
+function klungor(lista, jamfor) {
+  const ut = [];
+  for (const r of lista) {
+    const sista = ut[ut.length - 1];
+    if (sista && jamfor(sista[0], r) === 0) sista.push(r); else ut.push([r]);
+  }
+  return ut;
+}
+
+// Inbördes möte (TB § 1.10): en ny liten tabell med bara de lika lagens matcher mot varandra,
+// vinster och sedan klotskillnad. Upprepas för dem som fortfarande är lika. Sist avgör lotten.
+function sarskilj(rader, matcher, lottAv) {
+  if (rader.length < 2) return rader;
+  const liten = new Map(rader.map(r => [r.id, { r, v: 0, diff: 0 }]));
+  for (const m of matcher) {
+    const x = liten.get(m.a), y = liten.get(m.b);
+    if (!x || !y) continue; // matcher mot andra lag räknas bort
+    x.diff += m.sa - m.sb; y.diff += m.sb - m.sa;
+    if (m.sa > m.sb) x.v++; else y.v++;
+  }
+  const jamfor = (x, y) => y.v - x.v || y.diff - x.diff;
+  const delar = klungor([...liten.values()].sort(jamfor), jamfor);
+  if (delar.length === 1) { // går inte att skilja på spelet: lottdragning
+    if (rader.every(r => r.spelade)) rader.forEach(r => { r.lottad = true; });
+    return [...rader].sort((x, y) => lottAv(x.id) - lottAv(y.id));
+  }
+  return delar.flatMap(d => sarskilj(d.map(z => z.r), matcher, lottAv));
+}
+
+// Tabell per grupp enligt TB § 1.10: vunna matcher, total klotskillnad, inbördes möte, lottdragning.
+// Ger en lista per grupp med { id, v, f, plus, minus, spelade, lottad }
 function gruppTabeller(grupper, omgangar, lag) {
   const alla = omgangar.flat().filter(m => m.b !== null && m.sa !== null && m.sb !== null);
+  const lottAv = id => { const x = lag.find(l => l.id === id); return x.lott ?? x.id; };
   return grupper.map((g, gi) => {
-    const rad = new Map(g.map(id => [id, { id, v: 0, f: 0, plus: 0, minus: 0, spelade: 0 }]));
+    const rad = new Map(g.map(id => [id, { id, v: 0, f: 0, plus: 0, minus: 0, spelade: 0, lottad: false }]));
     const gm = alla.filter(m => m.pool === gi);
     for (const m of gm) {
       const x = rad.get(m.a), y = rad.get(m.b);
@@ -503,14 +540,8 @@ function gruppTabeller(grupper, omgangar, lag) {
       x.plus += m.sa; x.minus += m.sb; y.plus += m.sb; y.minus += m.sa;
       if (m.sa > m.sb) { x.v++; y.f++; } else { y.v++; x.f++; }
     }
-    const inbordes = (p, q) => { // 1 om p vann mot q, -1 om q vann, 0 om ej mötts
-      const m = gm.find(m => (m.a === p && m.b === q) || (m.a === q && m.b === p));
-      if (!m) return 0;
-      return (m.a === p) === (m.sa > m.sb) ? 1 : -1;
-    };
-    const poang = id => lag.find(l => l.id === id).poang;
-    return [...rad.values()].sort((x, y) => y.v - x.v || (y.plus - y.minus) - (x.plus - x.minus) ||
-      -inbordes(x.id, y.id) || poang(y.id) - poang(x.id) || x.id - y.id);
+    const jamfor = (x, y) => y.v - x.v || (y.plus - y.minus) - (x.plus - x.minus);
+    return klungor([...rad.values()].sort(jamfor), jamfor).flatMap(k => sarskilj(k, gm, lottAv));
   });
 }
 
