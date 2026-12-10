@@ -195,7 +195,7 @@ function skapaCup(namn, idn) {
 // Flyttar om lag så att lag från samma grupp hamnar på olika halvor av slutspelet (då kan de
 // mötas först i finalen). Går inte det, möts de så sent som möjligt. Så få och så små flyttar
 // som möjligt, och de högst seedade flyttas helst inte. Lag med friplats byter bara sinsemellan.
-function cupUndvikGrupp(cup, gruppAv) {
+function cupUndvikGrupp(cup, gruppAv, baraForsta) {
   const p = cup.platser;
   const seed = seedOrdning(p.length); // vilken seedning varje plats hör till
   const rang = new Map();
@@ -209,7 +209,8 @@ function cupUndvikGrupp(cup, gruppAv) {
       for (let j = i + 1; j < p.length; j++) {
         if (p[j] < 0 || gruppAv(p[i]) !== gruppAv(p[j])) continue;
         const rond = 32 - Math.clz32(i ^ j); // ronden där de kan mötas, 1 = första
-        k += 4 ** (ronder - rond) - 1; // finalmöte kostar inget, tidigare möten mer
+        if (baraForsta) k += rond === 1 ? 1 : 0;
+        else k += 4 ** (ronder - rond) - 1; // finalmöte kostar inget, tidigare möten mer
       }
     }
     return k;
@@ -278,11 +279,11 @@ function slutresultat(cuper, ordnade) {
   const lista = [];
   const tabellplats = id => ordnade.indexOf(id);
   let fore = 0; // antal lag i tidigare slutspel
-  for (const cup of cuper) {
+  for (const [k, cup] of cuper.entries()) {
     const trad = cupTrad(cup);
     const vinnare = trad[trad.length - 1][0].vinnare;
     if (vinnare === null) return null;
-    const lag = [{ id: vinnare, plac: fore + 1, cup: cup.namn }];
+    let lag = [{ id: vinnare, plac: fore + 1, cup: cup.namn }];
     trad.forEach((rond, r) => {
       for (const m of rond) {
         if (m.a === -1 || m.b === -1) continue;
@@ -290,6 +291,9 @@ function slutresultat(cuper, ordnade) {
         lag.push({ id: forlorare, plac: fore + 2 ** (trad.length - 1 - r) + 1, cup: cup.namn });
       }
     });
+    // Lag som gått vidare till en senare turnering (B) placeras där i stället
+    const senare = new Set(cuper.slice(k + 1).flatMap(c => c.platser));
+    lag = lag.filter(x => !senare.has(x.id));
     lag.sort((x, y) => x.plac - y.plac || tabellplats(x.id) - tabellplats(y.id));
     lista.push(...lag);
     fore += lag.length;
@@ -419,8 +423,9 @@ function poolByggOm(omgangar, r) {
 
 // Hur långt varje lag har kommit. Räknar med de resultat som finns hittills.
 // Ger vilka som går till A–D, vinster/förluster per lag och vart varje lag har kommit.
-function poolUtfall(omgangar) {
-  const cuper = { A: [], B: [], C: [], D: [] };
+// abc = true: ABC-system utan skiljematch (två vinster → A, en vinst → B, två förluster → C)
+function poolUtfall(omgangar, abc) {
+  const cuper = abc ? { A: [], B: [], C: [] } : { A: [], B: [], C: [], D: [] };
   const lage = new Map(), vinster = new Map(), forluster = new Map();
   const plus = (karta, id) => karta.set(id, (karta.get(id) || 0) + 1);
   for (const o of omgangar) for (const m of o) {
@@ -435,6 +440,14 @@ function poolUtfall(omgangar) {
   for (const pi of pooler) {
     const vm = hitta('vinn', pi), fm = hitta('forl', pi), sm = hitta('sista', pi);
     if (klarM(vm)) gar('A', vinnareAv(vm));
+    if (abc) {
+      if (klarM(vm)) gar('B', forlorareAv(vm));
+      if (klarM(fm)) { gar('B', vinnareAv(fm)); gar('C', forlorareAv(fm)); }
+      // Pool om tre: förloraren i första matchen "vinner" mot den lediga platsen
+      const start = omgangar[0].find(m => m.pool === pi && m.typ === 'start');
+      if (!fm && klarM(vm) && klarM(start)) gar('B', forlorareAv(start));
+      continue;
+    }
     if (klarM(fm)) gar('D', forlorareAv(fm));
     if (klarM(sm)) { gar('B', vinnareAv(sm)); gar('C', forlorareAv(sm)); }
   }
@@ -443,14 +456,16 @@ function poolUtfall(omgangar) {
 
 // Slutspelen efter poolspelet. Lagen seedas efter ranking. Varje slutspel har högst ett lag
 // per pool, så poolkamrater kan aldrig mötas. Slutspel med färre än två lag hoppas över.
-function poolCuper(omgangar, lag) {
-  const u = poolUtfall(omgangar);
+function poolCuper(omgangar, lag, abc) {
+  const u = poolUtfall(omgangar, abc);
+  const poolAv = id => omgangar[0].find(m => m.a === id || m.b === id).pool;
   const poang = id => lag.find(l => l.id === id);
   return Object.entries(u.cuper)
     .map(([bokstav, ids]) => [bokstav, ids.filter(id => !poang(id).utgatt)])
     .filter(([, ids]) => ids.length >= 2).map(([bokstav, ids]) => {
     const ordnade = [...ids].sort((x, y) => poang(y).poang - poang(x).poang || poang(x).nr - poang(y).nr);
-    return skapaCup(bokstav + '-slutspel', ordnade);
+    // I ABC-systemet går två lag från samma pool till B: de lottas in på var sin halva
+    return cupUndvikGrupp(skapaCup(bokstav + '-slutspel', ordnade), poolAv);
   });
 }
 
@@ -559,6 +574,36 @@ function gruppOrdning(grupper, omgangar, lag) {
   return rader;
 }
 
+// ---------- Direktutslagning ----------
+
+// Ett utslagningsträd seedat efter ranking, där klubbkamrater inte möts i första ronden
+function utslagning(namn, idn, lag) {
+  const lagMedId = id => lag.find(l => l.id === id);
+  const klubb = id => { const k = lagMedId(id).klubb; return k && k !== 'MXD' ? k : 'ensam' + id; };
+  const ordnade = [...idn].sort((x, y) => lagMedId(y).poang - lagMedId(x).poang || lagMedId(x).nr - lagMedId(y).nr);
+  return cupUndvikGrupp(skapaCup(namn, ordnade), klubb, true);
+}
+
+// Lagen till B-turneringen: de som förlorade sin första match i A (även lag som stod över
+// första ronden). Så får alla lag minst två matcher. Ger null tills alla de matcherna är spelade
+function forstaForlorare(cup) {
+  const trad = cupTrad(cup);
+  const stodOver = new Set();
+  const ut = [];
+  for (const m of trad[0]) {
+    if (m.a === -1 || m.b === -1) { stodOver.add(m.a === -1 ? m.b : m.a); continue; }
+    if (m.vinnare === null) return null;
+    ut.push(m.vinnare === m.a ? m.b : m.a);
+  }
+  for (const m of trad[1] || []) {
+    if (!stodOver.has(m.a) && !stodOver.has(m.b)) continue;
+    if (m.vinnare === null) return null;
+    const forlorare = m.vinnare === m.a ? m.b : m.a;
+    if (stodOver.has(forlorare)) ut.push(forlorare);
+  }
+  return ut;
+}
+
 // ---------- Lag som utgår ----------
 
 // Walkover (13–7) i ospelade matcher där ett lag har utgått. utgatt = Set med lagens id.
@@ -595,5 +640,5 @@ if (typeof module !== 'undefined') {
   module.exports = { avkoda, lasCsv, tolkaLag, tolkaRanking, lagPoang, tabell, sammaKlubb,
     lottaForsta, lottaNasta, lottaBanor, skapaCup, cupTrad, cupBanor, seedOrdning, slutresultat,
     poolIndelning, skapaPooler, poolForsta, poolNasta, poolUtfall, poolCuper, poolAterstall, poolByggOm,
-    walkover, cupWalkover, cupUndvikGrupp, skapaGrupper, gruppOmgangar, gruppRunda, gruppTabeller, gruppOrdning };
+    utslagning, forstaForlorare, walkover, cupWalkover, cupUndvikGrupp, skapaGrupper, gruppOmgangar, gruppRunda, gruppTabeller, gruppOrdning };
 }

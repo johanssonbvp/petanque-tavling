@@ -5,7 +5,7 @@ const NYCKEL = 'swissbucholz_v1';
 const nyTavling = () => ({
   namn: '', lag: [], ranking: {}, antalOmgangar: 0, banor: 12,
   omgangar: [], varningar: [], cuper: [], datum: '', ledare: '', domare: '',
-  spelform: 'schweizer', pooler: [], antalGrupper: 4, sparadeResultat: [] // 'schweizer', 'pool' eller 'grupp'
+  spelform: 'schweizer', pooler: [], antalGrupper: 4, sparadeResultat: [] // 'schweizer', 'pool', 'grupp', 'abc' eller 'cup'
 });
 
 // Allt sparas i webbläsaren, så att inget försvinner om du stänger sidan
@@ -66,7 +66,10 @@ const aktivaLag = () => T.lag.filter(l => !l.utgatt);
 const klar = o => o.every(m => m.b === null || (m.sa !== null && m.sb !== null));
 const grundspelKlart = () => T.omgangar.length === T.antalOmgangar && T.omgangar.every(klar);
 const harCupresultat = () => T.cuper.some(c => Object.values(c.resultat).some(r => !r.wo)); // walkover räknas inte som spelat
-const arPool = () => T.spelform === 'pool';
+const arAbc = () => T.spelform === 'abc';
+const arCup = () => T.spelform === 'cup'; // direktutslagning
+const arPool = () => T.spelform === 'pool' || arAbc(); // båda spelas i pooler om fyra
+const startad = () => T.omgangar.length > 0 || (arCup() && T.cuper.length > 0);
 const arGrupp = () => T.spelform === 'grupp';
 const harGrupper = () => arPool() || arGrupp(); // båda delar upp lagen i grupper (T.pooler)
 const GRUPPNAMN = () => arGrupp() ? 'Grupper' : 'Pooler';
@@ -74,7 +77,7 @@ const GRUPPNAMN = () => arGrupp() ? 'Grupper' : 'Pooler';
 const gruppRonder = () => { const s = Math.ceil(T.lag.length / Math.max(1, T.antalGrupper)); return s % 2 ? s : s - 1; };
 const POOLTYP = { start: 'Match 1', vinn: 'Vinnarmatch', forl: 'Förlorarmatch', sista: 'Avgörande match', fri: 'Fri', grupp: 'Gruppspel' };
 // Förslag på antal omgångar: poolspel har alltid tre, schweizer räknas ut efter antal lag
-const foreslagOmgangar = () => arPool() ? 3 : arGrupp() ? (T.lag.length >= 2 ? gruppRonder() : 0) : (T.lag.length > 1 ? Math.ceil(Math.log2(T.lag.length)) : 0);
+const foreslagOmgangar = () => arCup() ? 0 : arAbc() ? 2 : arPool() ? 3 : arGrupp() ? (T.lag.length >= 2 ? gruppRonder() : 0) : (T.lag.length > 1 ? Math.ceil(Math.log2(T.lag.length)) : 0);
 
 // ---------- Filer ----------
 
@@ -147,6 +150,7 @@ function rensa() {
 // ---------- Handlingar ----------
 
 function lotta() {
+  if (arCup()) return lottaUtslagning();
   if (T.omgangar.length >= T.antalOmgangar) return;
   let ut;
   if (arGrupp()) {
@@ -159,7 +163,7 @@ function lotta() {
     ut = { matcher: gruppRunda(T.pooler, T.omgangar.length), varning: '' };
   } else if (arPool()) {
     if (!T.omgangar.length) {
-      if (T.lag.length < 6) return alert('Poolspel kräver minst 6 lag.');
+      if (T.lag.length < 6) return alert('Det krävs minst 6 lag.');
       T.pooler = skapaPooler(T.lag);
       ut = { matcher: poolForsta(T.pooler, T.lag), varning: '' };
     } else ut = { matcher: poolNasta(T.omgangar), varning: '' };
@@ -177,6 +181,32 @@ function lotta() {
   visadOmgang = T.omgangar.length - 1;
   flik = 'omgangar';
   spara(); rita();
+}
+
+// Direktutslagning har ingen grundserie, lottningen är själva slutspelet
+function lottaUtslagning() {
+  if (T.cuper.length) return;
+  if (T.lag.length < 4) return alert('Direktutslagning kräver minst 4 lag.');
+  T.cuper = [utslagning('A-slutspel', T.lag.map(l => l.id), T.lag)];
+  cupBanor(T.cuper, T.banor);
+  flik = 'slutspel';
+  spara(); rita();
+}
+
+// Skapar B-turneringen när alla lag har spelat sin första match, och gör om den om A rättas
+function uppdateraB() {
+  if (!arCup() || !T.cuper.length) return;
+  const forlorare = forstaForlorare(T.cuper[0]);
+  const ids = forlorare && forlorare.filter(id => !lagMed(id).utgatt);
+  const b = T.cuper[1];
+  if (ids && b) {
+    const nu = b.platser.filter(p => p !== -1);
+    if (nu.length === ids.length && ids.every(id => nu.includes(id))) return;
+    // Ett lag som utgår efter att B skapats får walkover i stället för att B lottas om
+    if (nu.every(id => forlorare.includes(id)) && nu.some(id => lagMed(id).utgatt)) return;
+  }
+  if (b && Object.values(b.resultat).some(r => !r.wo)) alert('Ett resultat i A har ändrats så att andra lag ska till B. B-turneringen görs om och dess resultat tas bort.');
+  T.cuper = ids && ids.length >= 2 ? [T.cuper[0], utslagning('B-slutspel', ids, T.lag)] : [T.cuper[0]];
 }
 
 function angraLottning() {
@@ -244,7 +274,7 @@ function sattResultat(i) {
 function skapaSlutspel() {
   if (arPool()) { // slutspelen fylls av poolerna
     if (harCupresultat() && !confirm('Slutspelets resultat raderas. Fortsätta?')) return;
-    T.cuper = poolCuper(T.omgangar, T.lag);
+    T.cuper = poolCuper(T.omgangar, T.lag, arAbc());
     cupBanor(T.cuper, T.banor);
     spara(); rita();
     return;
@@ -280,6 +310,8 @@ function sattCupResultat(c, nyckel) {
     cup.resultat[nyckel] = res;
   }
   cupWalkover(T.cuper, utgangna());
+  uppdateraB();
+  cupWalkover(T.cuper, utgangna());
   cupBanor(T.cuper, T.banor);
   spara(); rita();
 }
@@ -289,7 +321,7 @@ function sattCupResultat(c, nyckel) {
 function lagUtgar(id) {
   const l = lagMed(id);
   const namn = l.spelare.map(s => s.efternamn).join(' / ');
-  if (!T.omgangar.length) { // före lottningen tas laget bara bort
+  if (!startad()) { // före lottningen tas laget bara bort
     if (!confirm(`Ta bort ${namn} ur tävlingen?`)) return;
     T.lag = T.lag.filter(x => x !== l);
     T.antalOmgangar = foreslagOmgangar();
@@ -298,8 +330,12 @@ function lagUtgar(id) {
     l.utgatt = true;
     const sista = T.omgangar.length - 1;
     // En frirond för ett utgånget lag stryks i schweizer
-    if (!harGrupper()) T.omgangar[sista] = T.omgangar[sista].filter(m => !(m.b === null && m.a === id));
-    walkover(T.omgangar[sista], utgangna());
+    if (sista >= 0) {
+      if (!harGrupper()) T.omgangar[sista] = T.omgangar[sista].filter(m => !(m.b === null && m.a === id));
+      walkover(T.omgangar[sista], utgangna());
+    }
+    cupWalkover(T.cuper, utgangna());
+    uppdateraB();
     cupWalkover(T.cuper, utgangna());
     cupBanor(T.cuper, T.banor);
   }
@@ -327,6 +363,8 @@ function lagAterin(id) {
     }
   }
   cupWalkover(T.cuper, utgangna());
+  uppdateraB();
+  cupWalkover(T.cuper, utgangna());
   cupBanor(T.cuper, T.banor);
   spara(); rita();
 }
@@ -334,26 +372,26 @@ function lagAterin(id) {
 // ---------- Vyer ----------
 
 function vyStart() {
-  const last = T.omgangar.length > 0;
+  const last = startad();
   const utan = T.lag.flatMap(l => l.spelare).filter(s => !(s.licens in T.ranking)).length;
   return `
   <section class="dolj">
     <h2>Tävlingen</h2>
     <p class="rad"><label>Namn <input id="namn" size="40" value="${esc(T.namn)}"></label>
       <label>Spelform <select id="spelform" ${last ? 'disabled' : ''}>
-        <option value="schweizer" ${arPool() ? '' : 'selected'}>Schweizer</option>
-        <option value="pool" ${arPool() ? 'selected' : ''}>Poolspel</option>
-        <option value="grupp" ${arGrupp() ? 'selected' : ''}>Gruppspel</option></select></label>
+        ${[['schweizer', 'Schweizer'], ['pool', 'Poolspel'], ['grupp', 'Gruppspel'], ['abc', 'ABC-system'], ['cup', 'Direktutslagning']]
+          .map(([v, text]) => `<option value="${v}" ${T.spelform === v ? 'selected' : ''}>${text}</option>`).join('')}</select></label>
       ${arGrupp() ? `<label>Grupper <input id="antalGrupper" class="litet" type="number" min="1" value="${T.antalGrupper}" ${last ? 'disabled' : ''}></label>` : ''}
-      <label>Omgångar <input id="antalOmg" class="litet" type="number" min="1" value="${T.antalOmgangar || ''}" ${harGrupper() ? 'disabled' : ''}></label>
+      <label>Omgångar <input id="antalOmg" class="litet" type="number" min="1" value="${T.antalOmgangar || ''}" ${harGrupper() || arCup() ? 'disabled' : ''}></label>
       <label>Banor <input id="banor" class="litet" type="number" min="1" value="${T.banor}"></label></p>
     <p class="rad">
       <button data-gor="lag" ${last ? 'disabled' : ''}>Läs in lagfil (CSV)</button>
       <button data-gor="ranking" ${last ? 'disabled' : ''}>Läs in rankingfil (CSV)</button>
-      ${!last && T.lag.length > 1 && !(arPool() && T.lag.length < 6) && !(arGrupp() && T.lag.length < 2 * T.antalGrupper) ? '<button class="huvud" data-gor="lotta">Lotta omgång 1</button>' : ''}
+      ${!last && T.lag.length > 1 && !(arPool() && T.lag.length < 6) && !(arGrupp() && T.lag.length < 2 * T.antalGrupper) && !(arCup() && T.lag.length < 4) ? `<button class="huvud" data-gor="lotta">${arCup() ? 'Lotta slutspelet' : 'Lotta omgång 1'}</button>` : ''}
     </p>
     ${arGrupp() ? `<p class="liten">Gruppspel: alla möter alla i gruppen. ${T.lag.length && T.lag.length < 2 * T.antalGrupper ? '<strong>Varje grupp behöver minst 2 lag, välj färre grupper.</strong>' : T.lag.length ? `${T.antalGrupper} grupper med ${Math.floor(T.lag.length / T.antalGrupper)}–${Math.ceil(T.lag.length / T.antalGrupper)} lag, ${gruppRonder()} omgångar.` : ''}</p>` : ''}
-    ${arPool() ? `<p class="liten">Poolspel: fyra lag per pool, tre omgångar. ${T.lag.length && T.lag.length < 6 ? '<strong>Minst 6 lag krävs.</strong>' : T.lag.length ? `${poolIndelning(T.lag.length).pooler} pooler${poolIndelning(T.lag.length).tre ? `, varav ${poolIndelning(T.lag.length).tre} med tre lag` : ''}.` : ''}</p>` : ''}
+    ${arPool() ? `<p class="liten">${arAbc() ? 'ABC-system: fyra lag per pool, två omgångar. Två vinster ger A, en vinst B, ingen vinst C.' : 'Poolspel: fyra lag per pool, tre omgångar.'} ${T.lag.length && T.lag.length < 6 ? '<strong>Minst 6 lag krävs.</strong>' : T.lag.length ? `${poolIndelning(T.lag.length).pooler} pooler${poolIndelning(T.lag.length).tre ? `, varav ${poolIndelning(T.lag.length).tre} med tre lag` : ''}.` : ''}</p>` : ''}
+    ${arCup() ? '<p class="liten">Direktutslagning: seedat efter ranking. Förlorarna i första matchen spelar en B-turnering. Minst 4 lag.</p>' : ''}
     <p class="rad"><button data-gor="kopia">Spara tävlingen</button>
       <button data-gor="oppna">Öppna sparad tävling</button>
       <button data-gor="rensa">Ny tävling</button></p>
@@ -435,7 +473,7 @@ function vyGrupper() {
 function vyPooler() {
   if (arGrupp()) return vyGrupper();
   if (!T.omgangar.length) return '<section>Poolerna visas när första omgången är lottad.</section>';
-  const u = poolUtfall(T.omgangar);
+  const u = poolUtfall(T.omgangar, arAbc());
   return `<p class="rad dolj"><button class="huvud" data-gor="skriv">Skriv ut poolerna</button></p>
   ${T.pooler.map((ids, pi) => {
     const rader = ids.map(id => ({ l: lagMed(id), v: u.vinster.get(id) || 0, f: u.forluster.get(id) || 0, lage: u.lage.get(id) }))
@@ -464,11 +502,18 @@ function vyTabell() {
 function beraknaSlut() {
   let ordnade = null, vinsterAv = null;
   if (grundspelKlart() && T.cuper.length) {
-    if (arGrupp()) { // grupplacering avgör ordningen för lag utanför slutspelen
+    if (arCup()) {
+      const spelade = T.cuper.flatMap(c => cupTrad(c).flat().filter(m => m.res));
+      ordnade = [...T.lag].sort((a, b) => b.poang - a.poang || a.nr - b.nr).map(l => l.id);
+      vinsterAv = id => spelade.filter(m => m.vinnare === id).length;
+      // Utan färdig B-turnering finns ingen slutplacering
+      const f = forstaForlorare(T.cuper[0]);
+      if (!f || (f.filter(id => !lagMed(id).utgatt).length >= 2 && T.cuper.length < 2)) ordnade = null;
+    } else if (arGrupp()) { // grupplacering avgör ordningen för lag utanför slutspelen
       const o = gruppOrdning(T.pooler, T.omgangar, T.lag);
       ordnade = o.map(r => r.id); vinsterAv = id => o.find(r => r.id === id).v;
     } else if (arPool()) {
-      const u = poolUtfall(T.omgangar);
+      const u = poolUtfall(T.omgangar, arAbc());
       ordnade = [...T.lag].sort((a, b) => b.poang - a.poang || a.nr - b.nr).map(l => l.id);
       vinsterAv = id => u.vinster.get(id) || 0;
     } else {
@@ -509,7 +554,7 @@ function vyListor() {
   let huvud, rader;
   let tomt = '';
   if (lista === 'slut') {
-    huvud = ['Plac', 'Lag', 'Klubb', 'Slutspel', arGrupp() ? 'Vinster i gruppspelet' : arPool() ? 'Vinster i poolspelet' : 'Vinster i grundspelet'];
+    huvud = ['Plac', 'Lag', 'Klubb', 'Slutspel', arCup() ? 'Vinster' : arGrupp() ? 'Vinster i gruppspelet' : arPool() ? 'Vinster i poolspelet' : 'Vinster i grundspelet'];
     const { res, vinsterAv } = beraknaSlut();
     if (!res) tomt = 'Slutresultatet visas när grundspelet och alla slutspel är färdigspelade.';
     rader = (res || []).map(x => {
@@ -572,22 +617,26 @@ function cupTavla(cup) {
 
 // Poolspelets fördelning till A–D bestäms av poolerna, så här finns inget att fylla i
 function poolFordelning() {
-  const u = poolUtfall(T.omgangar);
-  const antal = ['A', 'B', 'C', 'D'].map(b => `${b}: ${u.cuper[b].length} lag`).join(', ');
-  const enLag = ['A', 'B', 'C', 'D'].filter(b => u.cuper[b].length === 1);
+  const u = poolUtfall(T.omgangar, arAbc());
+  const bokstaver = Object.keys(u.cuper);
+  const antal = bokstaver.map(b => `${b}: ${u.cuper[b].length} lag`).join(', ');
+  const enLag = bokstaver.filter(b => u.cuper[b].length === 1);
   return `<section class="dolj"><h2>Slutspel efter poolspelet</h2>
-    <p>${antal}. Lagen seedas efter ranking. Varje slutspel har högst ett lag från varje pool, så poolkamrater möts inte.</p>
+    <p>${antal}. Lagen seedas efter ranking. ${arAbc() ? 'De två lagen i B från samma pool lottas in på var sin halva.' : 'Varje slutspel har högst ett lag från varje pool, så poolkamrater möts inte.'}</p>
     ${enLag.length ? `<p class="liten">${enLag.join(', ')}-slutspelet har bara ett lag och spelas inte.</p>` : ''}
     <p class="rad"><button class="huvud" data-gor="slutspel">${T.cuper.length ? 'Gör om slutspelen' : 'Skapa slutspelen'}</button></p></section>`;
 }
 
 function vySlutspel() {
-  if (!grundspelKlart()) return `<section>Slutspelet skapas när alla ${arPool() ? 'tre poolomgångar' : 'omgångar i grundspelet'} är färdigspelade.</section>`;
+  if (arCup() && !T.cuper.length) return '<section>Tryck "Lotta slutspelet" på fliken Lag.</section>';
+  if (!grundspelKlart()) return `<section>Slutspelet skapas när alla ${arPool() ? 'poolomgångar' : 'omgångar i grundspelet'} är färdigspelade.</section>`;
   if (!cupText) cupText = T.cuper.length ? T.cuper.map(c => c.platser.filter(p => p !== -1).length).join(', ') : '';
   return `${T.cuper.map(cupTavla).join('')}
   ${T.cuper.length ? `<p class="rad dolj"><button class="huvud" data-gor="tavla">Skriv ut alla slutspel</button>
     ${T.cuper.map((cup, c) => `<button data-gor="tavlacup" data-i="${c}">Skriv ut ${cup.namn}</button>`).join('')}</p>` : ''}
-  ${arPool() ? poolFordelning() : `<section class="dolj"><h2>Fördelning</h2>
+  ${arCup() ? `<section class="dolj"><p>${T.cuper.length < 2 ? 'B-turneringen skapas när alla lag har spelat sin första match.' : 'B-turneringen består av lagen som förlorade sin första match.'}</p>
+    ${harCupresultat() ? '' : '<p class="rad"><button data-gor="angracup">Ångra lottningen</button></p>'}</section>`
+  : arPool() ? poolFordelning() : `<section class="dolj"><h2>Fördelning</h2>
     <p class="rad"><label>Antal lag i A, B, C … <input id="cupantal" size="20" placeholder="8, 8, 8" value="${esc(cupText)}"></label>
     <button class="huvud" data-gor="slutspel">${T.cuper.length ? 'Gör om slutspelet' : 'Skapa slutspel'}</button></p>
     <p class="liten">Tävlingen har ${aktivaLag().length} lag kvar. ${arGrupp() ? 'Gruppettorna kommer först, sedan tvåorna och så vidare.' : 'De bästa i tabellen hamnar i A.'}</p></section>`}
@@ -595,11 +644,13 @@ function vySlutspel() {
 }
 
 function rita() {
-  const flikar = [['start', 'Lag'], ['listor', 'Listor'], ['omgangar', 'Omgångar'], ['tabell', harGrupper() ? GRUPPNAMN() : 'Tabell'], ['slutspel', 'Slutspel']];
+  const flikar = [['start', 'Lag'], ['listor', 'Listor'], ['omgangar', 'Omgångar'], ['tabell', harGrupper() ? GRUPPNAMN() : 'Tabell'], ['slutspel', 'Slutspel']]
+    .filter(([id]) => !(arCup() && (id === 'omgangar' || id === 'tabell')));
   const stor = document.body.classList.contains('storbild');
   $('flikar').innerHTML = flikar.map(([id, text]) =>
     `<button class="visa ${flik === id ? 'aktiv' : ''}" data-gor="flik" data-i="${id}">${text}</button>`).join('') +
     `<button class="forst" data-gor="kopia">Spara tävlingen</button><button data-gor="skriv">Skriv ut</button><button class="visa" data-gor="storbild">${stor ? 'Stäng storbild' : 'Storbild'}</button>`;
+  if (!flikar.some(f => f[0] === flik)) flik = 'start';
   $('innehall').innerHTML = { start: vyStart, listor: vyListor, omgangar: vyOmgangar, tabell: vyTabell, slutspel: vySlutspel }[flik]();
   ritaStatus();
 }
@@ -617,6 +668,7 @@ document.addEventListener('click', e => {
     ratta: () => { rattar = rattar === visadOmgang ? -1 : visadOmgang; rita(); },
     lag: lasInLag, ranking: lasInRanking, kopia: sparaKopia, oppna: oppnaKopia, rensa,
     lotta, angra: angraLottning, slutspel: skapaSlutspel,
+    angracup: () => { if (confirm('Ta bort lottningen?')) { T.cuper = []; flik = 'start'; spara(); rita(); } },
     utga: () => lagUtgar(Number(i)), aterin: () => lagAterin(Number(i)),
     // Slutspelssidan skrivs alltid ut som slutspelsträd (liggande, stort)
     skriv: () => {
