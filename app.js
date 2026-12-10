@@ -5,7 +5,7 @@ const NYCKEL = 'swissbucholz_v1';
 const nyTavling = () => ({
   namn: '', lag: [], ranking: {}, antalOmgangar: 0, banor: 12,
   omgangar: [], varningar: [], cuper: [],
-  spelform: 'schweizer', pooler: [], antalGrupper: 4 // 'schweizer', 'pool' eller 'grupp'
+  spelform: 'schweizer', pooler: [], antalGrupper: 4, sparadeResultat: [] // 'schweizer', 'pool' eller 'grupp'
 });
 
 // Allt sparas i webbläsaren, så att inget försvinner om du stänger sidan
@@ -14,6 +14,7 @@ try { T = Object.assign(nyTavling(), JSON.parse(localStorage.getItem(NYCKEL))); 
 let flik = 'start';
 let visadOmgang = Math.max(0, T.omgangar.length - 1);
 let cupText = '';
+let rattar = -1; // omgången som rättas just nu (-1 = ingen)
 let lista = 'anmalan'; // vald lista på fliken Listor
 
 // I Mac-appen finns ptApp (se electron/preload.js). I vanlig webbläsare finns den inte.
@@ -130,6 +131,7 @@ function laddaKopia(text) {
   if (T.lag.length && !confirm('Ersätta den nuvarande tävlingen med den sparade?')) { if (iApp) ptApp.glomFil(); return; }
   T = Object.assign(nyTavling(), data);
   visadOmgang = Math.max(0, T.omgangar.length - 1);
+  rattar = -1;
   spara(); rita();
 }
 
@@ -161,6 +163,11 @@ function lotta() {
   } else ut = T.omgangar.length ? lottaNasta(T.lag, T.omgangar) : lottaForsta(T.lag);
   const { matcher, varning } = ut;
   lottaBanor(matcher, T.banor);
+  // Efter en rättning i poolspel: matcher som blev likadana får tillbaka sitt resultat
+  if (arPool()) for (const m of matcher) {
+    const g = T.sparadeResultat.find(x => x.pool === m.pool && x.typ === m.typ && ((x.a === m.a && x.b === m.b) || (x.a === m.b && x.b === m.a)));
+    if (g) { m.sa = g.a === m.a ? g.sa : g.sb; m.sb = g.a === m.a ? g.sb : g.sa; }
+  }
   T.omgangar.push(matcher);
   T.varningar.push(varning);
   visadOmgang = T.omgangar.length - 1;
@@ -171,7 +178,7 @@ function lotta() {
 function angraLottning() {
   if (!confirm('Ta bort den senaste lottningen och dess resultat?')) return;
   T.omgangar.pop(); T.varningar.pop(); T.cuper = [];
-  if (!T.omgangar.length) T.pooler = [];
+  if (!T.omgangar.length) { T.pooler = []; T.sparadeResultat = []; }
   visadOmgang = Math.max(0, T.omgangar.length - 1);
   spara(); rita();
 }
@@ -185,7 +192,33 @@ function lasResultat(a, b) {
   return { sa, sb };
 }
 
+// Rättar ett resultat i en tidigare omgång
+function rattaResultat(i) {
+  const m = T.omgangar[visadOmgang][i];
+  const a = $('a' + i).value, b = $('b' + i).value;
+  if (a === '' || b === '') return; // en spelad omgång får inte bli tom, det gamla gäller tills båda är ifyllda
+  const res = lasResultat(a, b);
+  if (!res) return rita();
+  if (res.sa === m.sa && res.sb === m.sb) return;
+  const nyVinnare = (res.sa > res.sb) !== (m.sa > m.sb);
+  if (arPool() && nyVinnare && !confirm('Vinnaren ändras. Senare matcher i den här poolen får nya lag, och deras resultat tas bort. Fortsätta?')) return rita();
+  m.sa = res.sa; m.sb = res.sb;
+  T.cuper = []; // slutspelet skapas om
+  if (arPool() && nyVinnare) {
+    const ny = poolByggOm(T.omgangar, visadOmgang);
+    const borttagna = T.omgangar.length - ny.omgangar.length;
+    T.omgangar = ny.omgangar;
+    T.varningar.length = T.omgangar.length;
+    T.sparadeResultat = ny.sparade;
+    spara(); rita();
+    if (borttagna) alert('Den sista omgången måste lottas igen när den nya matchen är spelad. Resultaten i de andra poolerna kommer tillbaka då.');
+    return;
+  }
+  spara();
+}
+
 function sattResultat(i) {
+  if (visadOmgang !== T.omgangar.length - 1) return rattaResultat(i);
   const m = T.omgangar[visadOmgang][i];
   const a = $('a' + i).value, b = $('b' + i).value;
   if (a === '' || b === '') { // vänta tills båda är ifyllda
@@ -283,7 +316,7 @@ function vyOmgangar() {
   if (!T.omgangar.length) return '<section>Ingen omgång är lottad än.</section>';
   const o = T.omgangar[visadOmgang];
   const senaste = visadOmgang === T.omgangar.length - 1;
-  const last = !senaste || harCupresultat(); // bara pågående omgång får ändras
+  const last = (!senaste && rattar !== visadOmgang) || harCupresultat(); // tidigare omgångar låses upp med Rätta resultat
   const rader = o.map((m, i) => ({ m, i })).sort((x, y) => (x.m.bana || 999) - (y.m.bana || 999));
   // Poolspel visar vilken pool och vilken match det är
   const pool = harGrupper();
@@ -298,8 +331,10 @@ function vyOmgangar() {
   </table></div>`;
   return `${tavlan}
   <p class="rad dolj"><button class="huvud" data-gor="tavla">Skriv ut för anslagstavlan</button>
-    <button data-gor="skriv">Skriv ut omgången med resultat</button></p>
+    <button data-gor="skriv">Skriv ut omgången med resultat</button>
+    ${!senaste && !harCupresultat() ? `<button data-gor="ratta">${rattar === visadOmgang ? 'Klar med rättningen' : 'Rätta resultat'}</button>` : ''}</p>
   <p class="rad dolj">${T.omgangar.map((_, i) => `<button data-gor="omg" data-i="${i}" ${i === visadOmgang ? 'class="huvud"' : ''}>Omgång ${i + 1}</button>`).join('')}</p>
+  ${rattar === visadOmgang && !senaste ? `<div class="varning dolj">Du rättar en tidigare omgång. ${arPool() ? 'Byter en match vinnare ändras de senare matcherna i den poolen.' : arGrupp() ? 'Tabellen räknas om.' : 'Tabellen räknas om, men redan lottade omgångar ändras inte.'}</div>` : ''}
   ${T.varningar[visadOmgang] ? `<div class="varning">${T.varningar[visadOmgang]}</div>` : ''}
   <section><h2>${esc(T.namn)} – omgång ${visadOmgang + 1} av ${T.antalOmgangar}</h2>
   <table><tr><th>Bana</th>${poolHuvud}<th>Lag</th><th class="tal">Resultat</th><th>Lag</th></tr>
@@ -496,9 +531,10 @@ document.addEventListener('click', e => {
   if (!k) return;
   const i = k.dataset.i;
   ({
-    flik: () => { efterUtskrift(); flik = i; rita(); },
+    flik: () => { efterUtskrift(); flik = i; rattar = -1; rita(); },
     lista: () => { lista = i; rita(); },
-    omg: () => { visadOmgang = Number(i); rita(); },
+    omg: () => { visadOmgang = Number(i); rattar = -1; rita(); },
+    ratta: () => { rattar = rattar === visadOmgang ? -1 : visadOmgang; rita(); },
     lag: lasInLag, ranking: lasInRanking, kopia: sparaKopia, oppna: oppnaKopia, rensa,
     lotta, angra: angraLottning, slutspel: skapaSlutspel,
     // Slutspelssidan skrivs alltid ut som slutspelsträd (liggande, stort)

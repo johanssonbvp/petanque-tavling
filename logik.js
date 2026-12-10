@@ -383,6 +383,34 @@ function poolNasta(omgangar) {
   return matcher;
 }
 
+// Flyttar över resultat och bana från gamla matcher till nya (samma pool och matchtyp).
+// Resultatet följer bara med om det är samma två lag.
+function poolAterstall(nya, gamla) {
+  for (const m of nya) {
+    const g = gamla.find(x => x.pool === m.pool && x.typ === m.typ);
+    if (!g) continue;
+    m.bana = g.bana;
+    if (g.a === m.a && g.b === m.b) { m.sa = g.sa; m.sb = g.sb; }
+    else if (g.a === m.b && g.b === m.a) { m.sa = g.sb; m.sb = g.sa; }
+  }
+}
+
+// När ett resultat i omgång r (0 = första) har rättats: bygger om de senare omgångarna.
+// Ger de nya omgångarna och de gamla matcher vars resultat inte fick plats (sparas till senare).
+function poolByggOm(omgangar, r) {
+  const ut = omgangar.slice(0, r + 1);
+  const sparade = [];
+  for (let k = r + 1; k < omgangar.length; k++) {
+    const kan = ut.length === k && ut[k - 1].every(m => m.b === null || (m.sa !== null && m.sb !== null));
+    if (kan) {
+      const ny = poolNasta(ut);
+      poolAterstall(ny, omgangar[k]);
+      ut.push(ny);
+    } else sparade.push(...omgangar[k].filter(m => m.sa !== null));
+  }
+  return { omgangar: ut, sparade };
+}
+
 // Hur långt varje lag har kommit. Räknar med de resultat som finns hittills.
 // Ger vilka som går till A–D, vinster/förluster per lag och vart varje lag har kommit.
 function poolUtfall(omgangar) {
@@ -502,6 +530,6 @@ function gruppOrdning(grupper, omgangar, lag) {
 if (typeof module !== 'undefined') {
   module.exports = { avkoda, lasCsv, tolkaLag, tolkaRanking, lagPoang, tabell, sammaKlubb,
     lottaForsta, lottaNasta, lottaBanor, skapaCup, cupTrad, cupBanor, seedOrdning, slutresultat,
-    poolIndelning, skapaPooler, poolForsta, poolNasta, poolUtfall, poolCuper,
+    poolIndelning, skapaPooler, poolForsta, poolNasta, poolUtfall, poolCuper, poolAterstall, poolByggOm,
     cupUndvikGrupp, skapaGrupper, gruppOmgangar, gruppRunda, gruppTabeller, gruppOrdning };
 }
