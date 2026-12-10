@@ -60,10 +60,12 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const lagMed = id => T.lag.find(l => l.id === id);
 const lagNamn = l => esc(l.spelare.map(s => s.efternamn).join(' / '));
-const lagText = id => { const l = lagMed(id); return `${lagNamn(l)} <span class="liten">(${esc(l.klubb)})</span>`; };
+const lagText = id => { const l = lagMed(id); return `${lagNamn(l)} <span class="liten">(${esc(l.klubb)})${l.utgatt ? ' utgått' : ''}</span>`; };
+const utgangna = () => new Set(T.lag.filter(l => l.utgatt).map(l => l.id));
+const aktivaLag = () => T.lag.filter(l => !l.utgatt);
 const klar = o => o.every(m => m.b === null || (m.sa !== null && m.sb !== null));
 const grundspelKlart = () => T.omgangar.length === T.antalOmgangar && T.omgangar.every(klar);
-const harCupresultat = () => T.cuper.some(c => Object.keys(c.resultat).length);
+const harCupresultat = () => T.cuper.some(c => Object.values(c.resultat).some(r => !r.wo)); // walkover räknas inte som spelat
 const arPool = () => T.spelform === 'pool';
 const arGrupp = () => T.spelform === 'grupp';
 const harGrupper = () => arPool() || arGrupp(); // båda delar upp lagen i grupper (T.pooler)
@@ -169,6 +171,7 @@ function lotta() {
     const g = T.sparadeResultat.find(x => x.pool === m.pool && x.typ === m.typ && ((x.a === m.a && x.b === m.b) || (x.a === m.b && x.b === m.a)));
     if (g) { m.sa = g.a === m.a ? g.sa : g.sb; m.sb = g.a === m.a ? g.sb : g.sa; }
   }
+  walkover(matcher, utgangna());
   T.omgangar.push(matcher);
   T.varningar.push(varning);
   visadOmgang = T.omgangar.length - 1;
@@ -204,11 +207,13 @@ function rattaResultat(i) {
   const nyVinnare = (res.sa > res.sb) !== (m.sa > m.sb);
   if (arPool() && nyVinnare && !confirm('Vinnaren ändras. Senare matcher i den här poolen får nya lag, och deras resultat tas bort. Fortsätta?')) return rita();
   m.sa = res.sa; m.sb = res.sb;
+  delete m.wo;
   T.cuper = []; // slutspelet skapas om
   if (arPool() && nyVinnare) {
     const ny = poolByggOm(T.omgangar, visadOmgang);
     const borttagna = T.omgangar.length - ny.omgangar.length;
     T.omgangar = ny.omgangar;
+    for (const o of T.omgangar.slice(visadOmgang + 1)) walkover(o, utgangna());
     T.varningar.length = T.omgangar.length;
     T.sparadeResultat = ny.sparade;
     spara(); rita();
@@ -223,13 +228,14 @@ function sattResultat(i) {
   const m = T.omgangar[visadOmgang][i];
   const a = $('a' + i).value, b = $('b' + i).value;
   if (a === '' || b === '') { // vänta tills båda är ifyllda
-    if (m.sa !== null) { m.sa = m.sb = null; T.cuper = []; spara(); }
+    if (m.sa !== null) { m.sa = m.sb = null; delete m.wo; T.cuper = []; spara(); }
     return;
   }
   if (harCupresultat()) { alert('Slutspelet har börjat. Grundspelet kan inte ändras.'); return rita(); }
   const res = lasResultat(a, b);
   m.sa = res ? res.sa : null;
   m.sb = res ? res.sb : null;
+  delete m.wo;
   T.cuper = []; // tabellen kan ha ändrats, slutspelet skapas om
   spara();
   ritaStatus();
@@ -246,13 +252,15 @@ function skapaSlutspel() {
   const antal = $('cupantal').value.split(/[,\s+]+/).filter(Boolean).map(Number);
   if (!antal.length || antal.some(n => !Number.isInteger(n) || n < 2)) return alert('Skriv antal lag per slutspel, till exempel 8, 8, 8. Minst 2 i varje.');
   const summa = antal.reduce((s, n) => s + n, 0);
-  if (summa > T.lag.length) return alert(`Det blir ${summa} lag, men tävlingen har bara ${T.lag.length}.`);
-  if (summa < T.lag.length && !confirm(`${T.lag.length - summa} lag kommer inte med i något slutspel. Fortsätta?`)) return;
+  const kvar = aktivaLag().length;
+  if (summa > kvar) return alert(`Det blir ${summa} lag, men tävlingen har bara ${kvar} lag kvar.`);
+  if (summa < kvar && !confirm(`${kvar - summa} lag kommer inte med i något slutspel. Fortsätta?`)) return;
   if (harCupresultat() && !confirm('Slutspelets resultat raderas. Fortsätta?')) return;
   const ordnade = arGrupp() ? gruppOrdning(T.pooler, T.omgangar, T.lag).map(r => r.id) : tabell(T.lag, T.omgangar).map(r => r.lag.id);
+  const med = ordnade.filter(id => !lagMed(id).utgatt);
   let start = 0;
   T.cuper = antal.map((n, i) => {
-    const cup = skapaCup(String.fromCharCode(65 + i) + '-slutspel', ordnade.slice(start, start + n));
+    const cup = skapaCup(String.fromCharCode(65 + i) + '-slutspel', med.slice(start, start + n));
     if (arGrupp()) cupUndvikGrupp(cup, id => T.pooler.findIndex(g => g.includes(id))); // gruppkamrater på olika halvor
     start += n;
     return cup;
@@ -271,6 +279,54 @@ function sattCupResultat(c, nyckel) {
     if (!res) return rita();
     cup.resultat[nyckel] = res;
   }
+  cupWalkover(T.cuper, utgangna());
+  cupBanor(T.cuper, T.banor);
+  spara(); rita();
+}
+
+// ---------- Lag som utgår ----------
+
+function lagUtgar(id) {
+  const l = lagMed(id);
+  const namn = l.spelare.map(s => s.efternamn).join(' / ');
+  if (!T.omgangar.length) { // före lottningen tas laget bara bort
+    if (!confirm(`Ta bort ${namn} ur tävlingen?`)) return;
+    T.lag = T.lag.filter(x => x !== l);
+    T.antalOmgangar = foreslagOmgangar();
+  } else {
+    if (!confirm(`${namn} utgår. Lagets ospelade matcher blir walkover (13–7 till motståndaren) och laget lottas inte in igen. Fortsätta?`)) return;
+    l.utgatt = true;
+    const sista = T.omgangar.length - 1;
+    // En frirond för ett utgånget lag stryks i schweizer
+    if (!harGrupper()) T.omgangar[sista] = T.omgangar[sista].filter(m => !(m.b === null && m.a === id));
+    walkover(T.omgangar[sista], utgangna());
+    cupWalkover(T.cuper, utgangna());
+    cupBanor(T.cuper, T.banor);
+  }
+  spara(); rita();
+}
+
+// Ångrar ett avhopp. Walkover i pågående omgång och slutspel tas bort igen
+function lagAterin(id) {
+  const l = lagMed(id);
+  delete l.utgatt;
+  const sista = T.omgangar[T.omgangar.length - 1] || [];
+  if (!harCupresultat()) {
+    const upptagna = new Set(sista.map(m => m.bana));
+    for (const m of sista) {
+      if (!m.wo || (m.a !== id && m.b !== id)) continue;
+      m.sa = m.sb = null; delete m.wo;
+      for (let bana = 1; bana <= T.banor && !m.bana; bana++) if (!upptagna.has(bana)) { m.bana = bana; upptagna.add(bana); }
+    }
+  }
+  for (const cup of T.cuper) {
+    for (const m of cupTrad(cup).flat()) {
+      const [r, i] = m.nyckel.split('-').map(Number);
+      const spelatEfter = cup.resultat[`${r + 1}-${Math.floor(i / 2)}`];
+      if (m.res && m.res.wo && (m.a === id || m.b === id) && !spelatEfter) delete cup.resultat[m.nyckel];
+    }
+  }
+  cupWalkover(T.cuper, utgangna());
   cupBanor(T.cuper, T.banor);
   spara(); rita();
 }
@@ -306,10 +362,11 @@ function vyStart() {
     <h2>${T.lag.length} lag</h2>
     <p class="liten dolj">Kontrollera att namn och klubbar ser rätt ut.
       ${Object.keys(T.ranking).length ? `${utan} spelare saknas i rankingen och räknas som 0 poäng.` : 'Ingen rankingfil är inläst.'}</p>
-    <table><tr><th>Nr</th><th>Spelare</th><th>Klubb</th><th class="tal">Ranking</th></tr>
+    <table><tr><th>Nr</th><th>Spelare</th><th>Klubb</th><th class="tal">Ranking</th><th class="dolj"></th></tr>
     ${T.lag.map(l => `<tr><td>${l.nr}</td>
       <td>${l.spelare.map(s => esc(`${s.fornamn} ${s.efternamn}`) + (l.klubb === 'MXD' ? ` <span class="liten">(${esc(s.klubb)})</span>` : '')).join(', ')}</td>
-      <td>${esc(l.klubb)}</td><td class="tal">${l.poang}</td></tr>`).join('')}
+      <td>${esc(l.klubb)}${l.utgatt ? ' <span class="liten">utgått</span>' : ''}</td><td class="tal">${l.poang}</td>
+      <td class="dolj"><button data-gor="${l.utgatt ? 'aterin' : 'utga'}" data-i="${l.id}">${!last ? 'Ta bort' : l.utgatt ? 'Återinför' : 'Utgår'}</button></td></tr>`).join('')}
     </table></section>` : ''}`;
 }
 
@@ -326,8 +383,8 @@ function vyOmgangar() {
   // Lista för anslagstavlan: syns bara på utskriften, med tomma rutor att fylla i för hand
   const tavlan = `<div class="tavla"><h2>${esc(T.namn)} – omgång ${visadOmgang + 1} av ${T.antalOmgangar}</h2>
   <table><tr><th>Bana</th>${poolHuvud}<th>Lag</th><th>Poäng</th><th>Poäng</th><th>Lag</th></tr>
-  ${rader.map(({ m }) => `<tr><td class="bana">${m.b === null ? '–' : m.bana || ''}</td>${poolCell(m)}<td>${lagText(m.a)}</td>
-    <td class="ruta">${m.b === null && !pool ? '13' : ''}</td><td class="ruta">${m.b === null && !pool ? '7' : ''}</td>
+  ${rader.map(({ m }) => `<tr><td class="bana">${m.b === null || m.wo ? '–' : m.bana || ''}</td>${poolCell(m)}<td>${lagText(m.a)}</td>
+    <td class="ruta">${m.wo ? m.sa : m.b === null && !pool ? '13' : ''}</td><td class="ruta">${m.wo ? m.sb : m.b === null && !pool ? '7' : ''}</td>
     <td>${m.b === null ? (pool ? 'Fri, poänglös vinst' : 'Frirond') : lagText(m.b)}</td></tr>`).join('')}
   </table></div>`;
   return `${tavlan}
@@ -341,7 +398,7 @@ function vyOmgangar() {
   <table><tr><th>Bana</th>${poolHuvud}<th>Lag</th><th class="tal">Resultat</th><th>Lag</th></tr>
   ${rader.map(({ m, i }) => m.b === null
     ? `<tr><td>–</td>${poolCell(m)}<td>${lagText(m.a)}</td><td class="tal">${pool ? 'Fri' : '13 – 7'}</td><td>${pool ? 'Poänglös vinst' : 'Frirond'}</td></tr>`
-    : `<tr><td>${m.bana || 'Väntar'}</td>${poolCell(m)}<td>${lagText(m.a)}</td>
+    : `<tr><td>${m.wo ? 'WO' : m.bana || 'Väntar'}</td>${poolCell(m)}<td>${lagText(m.a)}</td>
        <td class="tal"><input class="res" type="number" min="0" max="13" id="a${i}" data-match="${i}" value="${m.sa ?? ''}" ${last ? 'disabled' : ''}>
        – <input class="res" type="number" min="0" max="13" id="b${i}" data-match="${i}" value="${m.sb ?? ''}" ${last ? 'disabled' : ''}></td>
        <td>${lagText(m.b)}</td></tr>`).join('')}
@@ -420,6 +477,7 @@ function beraknaSlut() {
       vinsterAv = id => t.find(r => r.lag.id === id).vinster;
     }
   }
+  if (ordnade) ordnade.sort((x, y) => !!lagMed(x).utgatt - !!lagMed(y).utgatt); // utgångna lag sist
   return { res: ordnade && slutresultat(T.cuper, ordnade), vinsterAv };
 }
 
@@ -532,7 +590,7 @@ function vySlutspel() {
   ${arPool() ? poolFordelning() : `<section class="dolj"><h2>Fördelning</h2>
     <p class="rad"><label>Antal lag i A, B, C … <input id="cupantal" size="20" placeholder="8, 8, 8" value="${esc(cupText)}"></label>
     <button class="huvud" data-gor="slutspel">${T.cuper.length ? 'Gör om slutspelet' : 'Skapa slutspel'}</button></p>
-    <p class="liten">Tävlingen har ${T.lag.length} lag. ${arGrupp() ? 'Gruppettorna kommer först, sedan tvåorna och så vidare.' : 'De bästa i tabellen hamnar i A.'}</p></section>`}
+    <p class="liten">Tävlingen har ${aktivaLag().length} lag kvar. ${arGrupp() ? 'Gruppettorna kommer först, sedan tvåorna och så vidare.' : 'De bästa i tabellen hamnar i A.'}</p></section>`}
   ${T.cuper.map(cupHtml).join('')}`;
 }
 
@@ -559,6 +617,7 @@ document.addEventListener('click', e => {
     ratta: () => { rattar = rattar === visadOmgang ? -1 : visadOmgang; rita(); },
     lag: lasInLag, ranking: lasInRanking, kopia: sparaKopia, oppna: oppnaKopia, rensa,
     lotta, angra: angraLottning, slutspel: skapaSlutspel,
+    utga: () => lagUtgar(Number(i)), aterin: () => lagAterin(Number(i)),
     // Slutspelssidan skrivs alltid ut som slutspelsträd (liggande, stort)
     skriv: () => {
       efterUtskrift();

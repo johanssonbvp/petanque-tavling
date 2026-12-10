@@ -137,7 +137,7 @@ function lottaForsta(lag) {
 
 // Omgång 2 och framåt: lag nära varandra i tabellen möts, inga returmöten
 function lottaNasta(lag, omgangar) {
-  const rader = tabell(lag, omgangar);
+  const rader = tabell(lag, omgangar).filter(r => !r.lag.utgatt); // utgångna lag lottas inte in
   const motts = (a, b) => a.motstand.includes(b.lag.id);
   // Frirond: längst ned i tabellen bland dem som inte haft frirond
   let frilista = [null];
@@ -446,7 +446,9 @@ function poolUtfall(omgangar) {
 function poolCuper(omgangar, lag) {
   const u = poolUtfall(omgangar);
   const poang = id => lag.find(l => l.id === id);
-  return Object.entries(u.cuper).filter(([, ids]) => ids.length >= 2).map(([bokstav, ids]) => {
+  return Object.entries(u.cuper)
+    .map(([bokstav, ids]) => [bokstav, ids.filter(id => !poang(id).utgatt)])
+    .filter(([, ids]) => ids.length >= 2).map(([bokstav, ids]) => {
     const ordnade = [...ids].sort((x, y) => poang(y).poang - poang(x).poang || poang(x).nr - poang(y).nr);
     return skapaCup(bokstav + '-slutspel', ordnade);
   });
@@ -557,10 +559,41 @@ function gruppOrdning(grupper, omgangar, lag) {
   return rader;
 }
 
+// ---------- Lag som utgår ----------
+
+// Walkover (13–7) i ospelade matcher där ett lag har utgått. utgatt = Set med lagens id.
+// Har båda utgått räknas det första som vinnare, så att omgången ändå kan bli klar.
+function walkover(matcher, utgatt) {
+  for (const m of matcher) {
+    if (m.b === null || m.sa !== null || (!utgatt.has(m.a) && !utgatt.has(m.b))) continue;
+    const aVinner = !utgatt.has(m.a) || utgatt.has(m.b);
+    m.sa = aVinner ? 13 : 7;
+    m.sb = aVinner ? 7 : 13;
+    m.bana = null;
+    m.wo = true;
+  }
+}
+
+// Samma sak i slutspelen. Upprepas, eftersom en walkover kan göra nästa match klar
+function cupWalkover(cuper, utgatt) {
+  for (const cup of cuper) {
+    let andrat = true;
+    while (andrat) {
+      andrat = false;
+      for (const m of cupTrad(cup).flat()) {
+        if (m.res || m.a === null || m.b === null || m.a < 0 || m.b < 0 || (!utgatt.has(m.a) && !utgatt.has(m.b))) continue;
+        const aVinner = !utgatt.has(m.a) || utgatt.has(m.b);
+        cup.resultat[m.nyckel] = { sa: aVinner ? 13 : 7, sb: aVinner ? 7 : 13, wo: true };
+        andrat = true;
+      }
+    }
+  }
+}
+
 // Så att logiken kan provköras utanför webbläsaren
 if (typeof module !== 'undefined') {
   module.exports = { avkoda, lasCsv, tolkaLag, tolkaRanking, lagPoang, tabell, sammaKlubb,
     lottaForsta, lottaNasta, lottaBanor, skapaCup, cupTrad, cupBanor, seedOrdning, slutresultat,
     poolIndelning, skapaPooler, poolForsta, poolNasta, poolUtfall, poolCuper, poolAterstall, poolByggOm,
-    cupUndvikGrupp, skapaGrupper, gruppOmgangar, gruppRunda, gruppTabeller, gruppOrdning };
+    walkover, cupWalkover, cupUndvikGrupp, skapaGrupper, gruppOmgangar, gruppRunda, gruppTabeller, gruppOrdning };
 }
