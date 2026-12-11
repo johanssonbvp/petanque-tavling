@@ -51,6 +51,12 @@ td.tal, th.tal { text-align: center; }
 .liten { color: var(--dampad); font-size: .85rem; font-weight: 400; }
 .varning { background: #fbefc4; border-left: 6px solid var(--lille); padding: 10px 16px; margin-bottom: 18px; }
 
+/* Pooler och grupper: lagen överst, sedan matcherna. En pool delas aldrig mellan två papper */
+.medlemmar { display: flex; flex-wrap: wrap; gap: 4px 22px; margin: -6px 0 14px; }
+.del { break-inside: avoid; }
+.del td.typ { font-family: var(--sans); font-weight: 400; font-size: .85em; }
+.del td.resultat { white-space: nowrap; }
+
 /* Slutspelsträd */
 .trad { display: flex; gap: 22px; }
 .rond { display: flex; flex-direction: column; justify-content: space-around; gap: 10px; min-width: 250px; position: relative; padding-top: 30px; }
@@ -87,6 +93,10 @@ body.storbild nav button { font-size: 1rem; }
 .tavla th { height: auto; }
 .tavla .bana { text-align: center; font-size: 18pt; font-weight: 700; }
 .tavla .ruta { width: 20mm; text-align: center; font-size: 16pt; }
+.tavlapool .del { margin-bottom: 6mm; }
+.tavlapool h3 { font-family: var(--serif); font-size: 15pt; margin: 0 0 1mm; }
+.tavlapool .medlemmar { margin: 0 0 2mm; font-size: 10pt; }
+.tavlapool td { height: 11mm; }
 body.tavelutskrift .tavla { display: block; }
 body.tavelutskrift main > :not(.tavla) { display: none !important; }
 body.encup .tavlatrad:not(.valdcup) { display: none; } /* bara det valda slutspelet */

@@ -465,17 +465,36 @@ function vyOmgangar() {
   const senaste = visadOmgang === T.omgangar.length - 1;
   const last = (!senaste && rattar !== visadOmgang) || harCupresultat(); // tidigare omgångar låses upp med Rätta resultat
   const rader = o.map((m, i) => ({ m, i })).sort((x, y) => (x.m.bana || 999) - (y.m.bana || 999));
-  // Poolspel visar vilken pool och vilken match det är
-  const pool = harGrupper();
-  const poolHuvud = pool ? `<th>${arGrupp() ? 'Grupp' : 'Pool'}</th>` : '';
-  const poolCell = m => pool ? `<td>${arGrupp() ? 'Grupp' : 'Pool'} ${m.pool + 1}<br><span class="liten">${POOLTYP[m.typ]}</span></td>` : '';
+  const pool = harGrupper(); // pool- och gruppspel visas med en ruta per pool eller grupp
+  const ORD = arGrupp() ? 'Grupp' : 'Pool';
+  const titel = `${esc(T.namn)} – omgång ${visadOmgang + 1} av ${T.antalOmgangar}`;
+  // Delarna som omgången visas i: en per pool/grupp, annars alla matcher i en enda
+  const delar = !pool ? [{ rader }] : T.pooler.map((ids, pi) => ({
+    namn: `${ORD} ${pi + 1}`, ids, rader: rader.filter(r => r.m.pool === pi)
+  }));
+  const medlemmar = d => d.ids ? `<p class="medlemmar">${d.ids.map(id => `<span>${lagText(id)}</span>`).join('')}</p>` : '';
+  const typHuvud = arPool() ? '<th>Match</th>' : '';
+  const typCell = m => arPool() ? `<td class="typ">${POOLTYP[m.typ]}</td>` : '';
+  const vilar = d => d.rader.length ? '' : '<p class="liten">Inga matcher i den här omgången.</p>';
   // Lista för anslagstavlan: syns bara på utskriften, med tomma rutor att fylla i för hand
-  const tavlan = `<div class="tavla"><h2>${esc(T.namn)} – omgång ${visadOmgang + 1} av ${T.antalOmgangar}</h2>
-  <table><tr><th>Bana</th>${poolHuvud}<th>Lag</th><th>Poäng</th><th>Poäng</th><th>Lag</th></tr>
-  ${rader.map(({ m }) => `<tr><td class="bana">${m.b === null || m.wo ? '–' : m.bana || ''}</td>${poolCell(m)}<td>${lagText(m.a)}</td>
+  const tavlaTabell = d => `<table><tr><th>Bana</th>${typHuvud}<th>Lag</th><th>Poäng</th><th>Poäng</th><th>Lag</th></tr>
+  ${d.rader.map(({ m }) => `<tr><td class="bana">${m.b === null || m.wo ? '–' : m.bana || ''}</td>${typCell(m)}<td>${lagText(m.a)}</td>
     <td class="ruta">${m.wo ? m.sa : m.b === null && !pool ? '13' : ''}</td><td class="ruta">${m.wo ? m.sb : m.b === null && !pool ? '7' : ''}</td>
     <td>${m.b === null ? (pool ? 'Fri, poänglös vinst' : 'Frirond') : lagText(m.b)}</td></tr>`).join('')}
-  </table></div>`;
+  </table>`;
+  const tavlan = `<div class="tavla${pool ? ' tavlapool' : ''}"><h2>${titel}</h2>
+  ${delar.map(d => `<div class="del">${d.namn ? `<h3>${d.namn}</h3>` : ''}${medlemmar(d)}${d.rader.length ? tavlaTabell(d) : vilar(d)}</div>`).join('')}</div>`;
+  const matchTabell = d => `<table><tr><th>Bana</th>${typHuvud}<th>Lag</th><th class="tal">Resultat</th><th>Lag</th></tr>
+  ${d.rader.map(({ m, i }) => m.b === null
+    ? `<tr><td>–</td>${typCell(m)}<td>${lagText(m.a)}</td><td class="tal">${pool ? 'Fri' : '13 – 7'}</td><td>${pool ? 'Poänglös vinst' : 'Frirond'}</td></tr>`
+    : `<tr><td>${m.wo ? 'WO' : m.bana || 'Väntar'}</td>${typCell(m)}<td>${lagText(m.a)}</td>
+       <td class="tal resultat"><input class="res" type="number" min="0" max="13" id="a${i}" data-match="${i}" value="${m.sa ?? ''}" ${last ? 'disabled' : ''}>
+       – <input class="res" type="number" min="0" max="13" id="b${i}" data-match="${i}" value="${m.sb ?? ''}" ${last ? 'disabled' : ''}></td>
+       <td>${lagText(m.b)}</td></tr>`).join('')}
+  </table>`;
+  const skarm = pool
+    ? `<h2>${titel}</h2>${delar.map(d => `<section class="del"><h2>${d.namn}</h2>${medlemmar(d)}${d.rader.length ? matchTabell(d) : vilar(d)}</section>`).join('')}`
+    : `<section><h2>${titel}</h2>${matchTabell(delar[0])}</section>`;
   return `${tavlan}
   <p class="rad dolj"><button class="huvud" data-gor="tavla">Skriv ut för anslagstavlan</button>
     <button data-gor="skriv">Skriv ut omgången med resultat</button>
@@ -483,15 +502,7 @@ function vyOmgangar() {
   <p class="rad dolj">${T.omgangar.map((_, i) => `<button data-gor="omg" data-i="${i}" ${i === visadOmgang ? 'class="huvud"' : ''}>Omgång ${i + 1}</button>`).join('')}</p>
   ${rattar === visadOmgang && !senaste ? `<div class="varning dolj">Du rättar en tidigare omgång. ${arPool() ? 'Byter en match vinnare ändras de senare matcherna i den poolen.' : arGrupp() ? 'Tabellen räknas om.' : 'Tabellen räknas om, men redan lottade omgångar ändras inte.'}</div>` : ''}
   ${T.varningar[visadOmgang] ? `<div class="varning">${T.varningar[visadOmgang]}</div>` : ''}
-  <section><h2>${esc(T.namn)} – omgång ${visadOmgang + 1} av ${T.antalOmgangar}</h2>
-  <table><tr><th>Bana</th>${poolHuvud}<th>Lag</th><th class="tal">Resultat</th><th>Lag</th></tr>
-  ${rader.map(({ m, i }) => m.b === null
-    ? `<tr><td>–</td>${poolCell(m)}<td>${lagText(m.a)}</td><td class="tal">${pool ? 'Fri' : '13 – 7'}</td><td>${pool ? 'Poänglös vinst' : 'Frirond'}</td></tr>`
-    : `<tr><td>${m.wo ? 'WO' : m.bana || 'Väntar'}</td>${poolCell(m)}<td>${lagText(m.a)}</td>
-       <td class="tal"><input class="res" type="number" min="0" max="13" id="a${i}" data-match="${i}" value="${m.sa ?? ''}" ${last ? 'disabled' : ''}>
-       – <input class="res" type="number" min="0" max="13" id="b${i}" data-match="${i}" value="${m.sb ?? ''}" ${last ? 'disabled' : ''}></td>
-       <td>${lagText(m.b)}</td></tr>`).join('')}
-  </table></section>
+  ${skarm}
   <div class="rad dolj" id="status"></div>`;
 }
 
