@@ -210,6 +210,13 @@ function uppdateraB() {
   T.cuper = ids && ids.length >= 2 ? [T.cuper[0], utslagning('B-slutspel', ids, T.lag)] : [T.cuper[0]];
 }
 
+// Lottar om den senaste omgången i Schweizer, t.ex. efter att ett tidigare resultat rättats
+function lottaOm() {
+  if (!confirm(`Lotta om omgång ${T.omgangar.length}? Den nuvarande lottningen ersätts.`)) return;
+  T.omgangar.pop(); T.varningar.pop(); T.cuper = [];
+  lotta();
+}
+
 function angraLottning() {
   if (!confirm('Ta bort den senaste lottningen och dess resultat?')) return;
   T.omgangar.pop(); T.varningar.pop(); T.cuper = [];
@@ -327,7 +334,8 @@ function lagUtgar(id) {
     T.lag = T.lag.filter(x => x !== l);
     T.antalOmgangar = foreslagOmgangar();
   } else {
-    if (!confirm(`${namn} utgår. Lagets ospelade matcher blir walkover (13–7 till motståndaren) och laget lottas inte in igen. Fortsätta?`)) return;
+    const stryks = !arPool() && !arCup(); // i poolspel och utslagning avgör matcherna vägen vidare
+    if (!confirm(`${namn} utgår. Lagets ospelade matcher blir walkover (13–7 till motståndaren) och laget lottas inte in igen.${stryks ? ' Lagets spelade resultat stryks ur tabellen, även för dem som mötte laget.' : ''} Fortsätta?`)) return;
     l.utgatt = true;
     const sista = T.omgangar.length - 1;
     // En frirond för ett utgånget lag stryks i schweizer
@@ -418,6 +426,42 @@ function lagFormular() {
       <button data-gor="avbrytlag">${redigering.id === null ? 'Klar' : 'Avbryt'}</button></p></section>`;
 }
 
+// ---------- Råd på Lag-sidan ----------
+
+// Gruppspel: olika stora grupper ger olika många matcher. Föreslår antal grupper som går jämnt upp
+function gruppRad() {
+  const n = T.lag.length, G = T.antalGrupper;
+  if (!n) return '';
+  if (n < 2 * G) return '<strong>Varje grupp behöver minst 2 lag, välj färre grupper.</strong>';
+  const lik = n % G === 0;
+  const stor = Math.ceil(n / G);
+  let text = `${G} grupper med ${Math.floor(n / G)}${lik ? '' : '–' + stor} lag, ${gruppRonder()} omgångar.`;
+  if (!lik) {
+    const jamna = [];
+    for (let g = 1; g <= n / 3; g++) if (n % g === 0 && n / g <= 8) jamna.push(g);
+    jamna.sort((x, y) => Math.abs(x - G) - Math.abs(y - G));
+    const forslag = jamna.slice(0, 3).sort((x, y) => x - y).map(g => `${g} grupper om ${n / g} lag`).join(', ');
+    text += ` <strong>Grupperna blir olika stora, så lagen i de mindre grupperna spelar en match mindre.</strong> ` +
+      (forslag ? `${n} lag går jämnt upp i till exempel ${forslag}.` : `${n} lag går inte att dela jämnt. Ändra antalet lag eller välj Schweizer.`);
+  }
+  return text;
+}
+
+// Direktutslagning: trädet har alltid 4, 8, 16, 32 … platser
+function cupRad() {
+  const n = T.lag.length;
+  let text = 'Direktutslagning: seedat efter ranking. Förlorarna i första matchen spelar en B-turnering. Minst 4 lag.';
+  if (n < 4) return text;
+  let storlek = 4;
+  while (storlek < n) storlek *= 2;
+  if (storlek === n) return text + ` Med ${n} lag blir trädet fullt, utan friplatser.`;
+  const spelare = 2 * (n - storlek / 2);
+  text += ` Med ${n} lag byggs ett träd för ${storlek}. ${storlek - n} lag står över första ronden och bara ${spelare} lag spelar i den.`;
+  if (spelare * 2 < n) text += ' <strong>De flesta lag får alltså friplats. Direktutslagning passar bäst med 8, 16 eller 32 lag, med andra antal kan Schweizer vara ett bättre val.</strong>';
+  else text += ' Direktutslagning passar bäst med 8, 16 eller 32 lag.';
+  return text;
+}
+
 // ---------- Vyer ----------
 
 function vyStart() {
@@ -439,9 +483,9 @@ function vyStart() {
       <button data-gor="nyttlag" ${last ? 'disabled' : ''}>Lägg till lag</button>
       ${!last && T.lag.length > 1 && !(arPool() && !poolIndelning(T.lag.length)) && !(arGrupp() && T.lag.length < 2 * T.antalGrupper) && !(arCup() && T.lag.length < 4) ? `<button class="huvud" data-gor="lotta">${arCup() ? 'Lotta slutspelet' : 'Lotta omgång 1'}</button>` : ''}
     </p>
-    ${arGrupp() ? `<p class="liten">Gruppspel: alla möter alla i gruppen. ${T.lag.length && T.lag.length < 2 * T.antalGrupper ? '<strong>Varje grupp behöver minst 2 lag, välj färre grupper.</strong>' : T.lag.length ? `${T.antalGrupper} grupper med ${Math.floor(T.lag.length / T.antalGrupper)}–${Math.ceil(T.lag.length / T.antalGrupper)} lag, ${gruppRonder()} omgångar.` : ''}</p>` : ''}
+    ${arGrupp() ? `<p class="liten">Gruppspel: alla möter alla i gruppen. ${gruppRad()}</p>` : ''}
     ${arPool() ? `<p class="liten">Poolspel: fyra lag per pool, tre omgångar. Kräver 16, 32 eller 64 lag. ${T.lag.length && !poolIndelning(T.lag.length) ? `<strong>Nu är det ${T.lag.length} lag. Välj Gruppspel eller Schweizer, eller ändra antalet lag.</strong>` : T.lag.length ? `${poolIndelning(T.lag.length).pooler} pooler.` : ''}</p>` : ''}
-    ${arCup() ? '<p class="liten">Direktutslagning: seedat efter ranking. Förlorarna i första matchen spelar en B-turnering. Minst 4 lag.</p>' : ''}
+    ${arCup() ? `<p class="liten">${cupRad()}</p>` : ''}
     <p class="rad"><button data-gor="kopia">Spara tävlingen</button>
       <button data-gor="oppna">Öppna sparad tävling</button>
       <button data-gor="rensa">Ny tävling</button></p>
@@ -500,7 +544,7 @@ function vyOmgangar() {
     <button data-gor="skriv">Skriv ut omgången med resultat</button>
     ${!senaste && !harCupresultat() ? `<button data-gor="ratta">${rattar === visadOmgang ? 'Klar med rättningen' : 'Rätta resultat'}</button>` : ''}</p>
   <p class="rad dolj">${T.omgangar.map((_, i) => `<button data-gor="omg" data-i="${i}" ${i === visadOmgang ? 'class="huvud"' : ''}>Omgång ${i + 1}</button>`).join('')}</p>
-  ${rattar === visadOmgang && !senaste ? `<div class="varning dolj">Du rättar en tidigare omgång. ${arPool() ? 'Byter en match vinnare ändras de senare matcherna i den poolen.' : arGrupp() ? 'Tabellen räknas om.' : 'Tabellen räknas om, men redan lottade omgångar ändras inte.'}</div>` : ''}
+  ${rattar === visadOmgang && !senaste ? `<div class="varning dolj">Du rättar en tidigare omgång. ${arPool() ? 'Byter en match vinnare ändras de senare matcherna i den poolen.' : arGrupp() ? 'Tabellen räknas om.' : 'Tabellen räknas om, men redan lottade omgångar ändras inte. Är den senaste omgången inte påbörjad kan du lotta om den med knappen under omgången.'}</div>` : ''}
   ${T.varningar[visadOmgang] ? `<div class="varning">${T.varningar[visadOmgang]}</div>` : ''}
   ${skarm}
   <div class="rad dolj" id="status"></div>`;
@@ -515,6 +559,8 @@ function ritaStatus() {
   let html = kvar ? `<span>${kvar} resultat saknas.</span>` : '';
   if (T.omgangar.length < T.antalOmgangar) html += `<button class="huvud" data-gor="lotta" ${kvar ? 'disabled' : ''}>Lotta omgång ${T.omgangar.length + 1}</button>`;
   else if (!kvar) html += '<button class="huvud" data-gor="flik" data-i="slutspel">Till slutspelet</button>';
+  const paborjad = o.some(m => m.b !== null && !m.wo && m.sa !== null);
+  if (!harGrupper() && !arCup() && !paborjad && !harCupresultat()) html += `<button data-gor="lottaom">Lotta om omgång ${T.omgangar.length}</button>`;
   if (!harCupresultat()) html += '<button data-gor="angra">Ångra senaste lottningen</button>';
   s.innerHTML = html;
 }
@@ -727,7 +773,7 @@ document.addEventListener('click', e => {
     omg: () => { visadOmgang = Number(i); rattar = -1; rita(); },
     ratta: () => { rattar = rattar === visadOmgang ? -1 : visadOmgang; rita(); },
     lag: lasInLag, ranking: lasInRanking, kopia: sparaKopia, oppna: oppnaKopia, rensa,
-    lotta, angra: angraLottning, slutspel: skapaSlutspel,
+    lotta, lottaom: lottaOm, angra: angraLottning, slutspel: skapaSlutspel,
     angracup: () => { if (confirm('Ta bort lottningen?')) { T.cuper = []; flik = 'start'; spara(); rita(); } },
     nyttlag: () => redigeraLag(null), andralag: () => redigeraLag(Number(i)),
     sparalag: sparaLag, avbrytlag: () => { redigering = null; rita(); },

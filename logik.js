@@ -67,6 +67,8 @@ function lagPoang(lag, ranking) {
 // ---------- Tabell ----------
 
 // matcher: { a, b, sa, sb }. b === null betyder frirond (13–7)
+// Ett utgånget lags resultat stryks: matcher där laget ingår räknas inte för någon.
+// Utgångna lag står längst ned. Återinförs laget räknas resultaten igen.
 function tabell(lag, omgangar) {
   const rad = new Map(lag.map(l => [l.id, {
     lag: l, vinster: 0, spelade: 0, gjorda: 0, inslappta: 0, motstand: [], frirond: false, bh: 0, fbh: 0
@@ -74,6 +76,7 @@ function tabell(lag, omgangar) {
   for (const omgang of omgangar) {
     for (const m of omgang) {
       const a = rad.get(m.a);
+      if (a.lag.utgatt || (m.b !== null && rad.get(m.b).lag.utgatt)) continue; // struket
       if (m.b === null) {
         a.vinster++; a.spelade++; a.gjorda += 13; a.inslappta += 7; a.frirond = true;
         continue;
@@ -92,6 +95,7 @@ function tabell(lag, omgangar) {
   for (const r of lista) r.bh = r.motstand.reduce((s, id) => s + rad.get(id).vinster, 0);
   for (const r of lista) r.fbh = r.motstand.reduce((s, id) => s + rad.get(id).bh, 0);
   return lista.sort((x, y) =>
+    (!!x.lag.utgatt - !!y.lag.utgatt) ||
     y.vinster - x.vinster || y.bh - x.bh || y.fbh - x.fbh ||
     (y.gjorda - y.inslappta) - (x.gjorda - x.inslappta) ||
     y.lag.poang - x.lag.poang || x.lag.nr - y.lag.nr);
@@ -527,7 +531,8 @@ function sarskilj(rader, matcher, lottAv) {
 // Tabell per grupp enligt TB § 1.10: vunna matcher, total klotskillnad, inbördes möte, lottdragning.
 // Ger en lista per grupp med { id, v, f, plus, minus, spelade, lottad }
 function gruppTabeller(grupper, omgangar, lag) {
-  const alla = omgangar.flat().filter(m => m.b !== null && m.sa !== null && m.sb !== null);
+  const ute = new Set(lag.filter(l => l.utgatt).map(l => l.id)); // deras resultat stryks
+  const alla = omgangar.flat().filter(m => m.b !== null && m.sa !== null && m.sb !== null && !ute.has(m.a) && !ute.has(m.b));
   const lottAv = id => { const x = lag.find(l => l.id === id); return x.lott ?? x.id; };
   return grupper.map((g, gi) => {
     const rad = new Map(g.map(id => [id, { id, v: 0, f: 0, plus: 0, minus: 0, spelade: 0, lottad: false }]));
@@ -539,7 +544,9 @@ function gruppTabeller(grupper, omgangar, lag) {
       if (m.sa > m.sb) { x.v++; y.f++; } else { y.v++; x.f++; }
     }
     const jamfor = (x, y) => y.v - x.v || (y.plus - y.minus) - (x.plus - x.minus);
-    return klungor([...rad.values()].sort(jamfor), jamfor).flatMap(k => sarskilj(k, gm, lottAv));
+    const rader = [...rad.values()];
+    const kvar = klungor(rader.filter(r => !ute.has(r.id)).sort(jamfor), jamfor).flatMap(k => sarskilj(k, gm, lottAv));
+    return [...kvar, ...rader.filter(r => ute.has(r.id))]; // utgångna lag längst ned
   });
 }
 
