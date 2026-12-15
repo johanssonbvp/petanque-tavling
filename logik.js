@@ -313,15 +313,13 @@ function slutresultat(cuper, ordnade) {
 // Fyra lag per pool. Omgång 1: två lottade matcher. Omgång 2: vinnarna möts (vinnaren till A) och
 // förlorarna möts (förloraren till D). Omgång 3: förloraren i vinnarmatchen möter vinnaren i
 // förlarmatchen (vinnaren till B, förloraren till C).
-// Pool om tre: ett osynligt "spöklag" som alltid förlorar. Poolens bäst rankade lag får en poänglös
-// vinst i omgång 1, förloraren i den riktiga matchen går vidare utan match i omgång 2.
-// En pool om tre ger därför lag till A, B och C men inget till D.
 
-// Hur många pooler och hur många av dem som har tre lag. Minst 6 lag krävs.
+// Poolspel spelas bara med 16, 32 eller 64 lag. Då blir antalet pooler en tvåpotens (4, 8, 16),
+// alla pooler har fyra lag och varje slutspel (A–D) får lika många lag utan friplatser.
+const POOLANTAL = [16, 32, 64];
 function poolIndelning(antalLag) {
-  if (antalLag < 6) return null;
-  const tre = (4 - antalLag % 4) % 4;
-  return { pooler: (antalLag + tre) / 4, tre };
+  if (!POOLANTAL.includes(antalLag)) return null;
+  return { pooler: antalLag / 4 };
 }
 
 // Delar in lagen i pooler. Fyra rankingnivåer, ett lag från varje nivå i varje pool.
@@ -359,16 +357,11 @@ function poolForsta(pooler, lag) {
   const lagMedId = id => lag.find(l => l.id === id);
   const matcher = [];
   pooler.forEach((p, pi) => {
-    if (p.length === 4) {
-      // Tre möjliga uppdelningar. Slumpa bland de utan klubbkamrater, annars bland alla.
-      const val = [[[0, 1], [2, 3]], [[0, 2], [1, 3]], [[0, 3], [1, 2]]];
-      const utanKlubb = val.filter(v => v.every(([x, y]) => !sammaKlubb(lagMedId(p[x]), lagMedId(p[y]))));
-      const [m1, m2] = blanda(utanKlubb.length ? utanKlubb : val)[0];
-      matcher.push(poolMatch(pi, 'start', p[m1[0]], p[m1[1]]), poolMatch(pi, 'start', p[m2[0]], p[m2[1]]));
-    } else {
-      // Pool om tre: det bäst rankade laget (först i listan) är fritt
-      matcher.push(poolMatch(pi, 'fri', p[0], null), poolMatch(pi, 'start', p[1], p[2]));
-    }
+    // Tre möjliga uppdelningar. Slumpa bland de utan klubbkamrater, annars bland alla.
+    const val = [[[0, 1], [2, 3]], [[0, 2], [1, 3]], [[0, 3], [1, 2]]];
+    const utanKlubb = val.filter(v => v.every(([x, y]) => !sammaKlubb(lagMedId(p[x]), lagMedId(p[y]))));
+    const [m1, m2] = blanda(utanKlubb.length ? utanKlubb : val)[0];
+    matcher.push(poolMatch(pi, 'start', p[m1[0]], p[m1[1]]), poolMatch(pi, 'start', p[m2[0]], p[m2[1]]));
   });
   return matcher;
 }
@@ -380,19 +373,13 @@ function poolNasta(omgangar) {
   const matcher = [];
   for (const pi of poolNr) {
     const m1 = omgangar[0].filter(m => m.pool === pi);
-    const riktiga = m1.filter(m => m.b !== null);
-    const fri = m1.find(m => m.b === null);
-    const forlorare1 = riktiga.map(forlorareAv);
     if (r === 1) {
-      const vinnare = riktiga.map(vinnareAv);
-      if (fri) vinnare.push(fri.a); // det fria laget räknas som vinnare
-      matcher.push(poolMatch(pi, 'vinn', vinnare[0], vinnare[1]));
-      if (forlorare1.length === 2) matcher.push(poolMatch(pi, 'forl', forlorare1[0], forlorare1[1]));
+      matcher.push(poolMatch(pi, 'vinn', vinnareAv(m1[0]), vinnareAv(m1[1])));
+      matcher.push(poolMatch(pi, 'forl', forlorareAv(m1[0]), forlorareAv(m1[1])));
     } else {
       const vm = omgangar[1].find(m => m.pool === pi && m.typ === 'vinn');
       const fm = omgangar[1].find(m => m.pool === pi && m.typ === 'forl');
-      // I en pool om tre går förloraren från omgång 1 vidare utan match
-      matcher.push(poolMatch(pi, 'sista', forlorareAv(vm), fm ? vinnareAv(fm) : forlorare1[0]));
+      matcher.push(poolMatch(pi, 'sista', forlorareAv(vm), vinnareAv(fm)));
     }
   }
   return matcher;

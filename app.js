@@ -164,7 +164,7 @@ function lotta() {
     ut = { matcher: gruppRunda(T.pooler, T.omgangar.length), varning: '' };
   } else if (arPool()) {
     if (!T.omgangar.length) {
-      if (T.lag.length < 6) return alert('Det krävs minst 6 lag.');
+      if (!poolIndelning(T.lag.length)) return alert('Poolspel spelas med 16, 32 eller 64 lag. Välj Gruppspel eller Schweizer för andra antal.');
       T.pooler = skapaPooler(T.lag);
       ut = { matcher: poolForsta(T.pooler, T.lag), varning: '' };
     } else ut = { matcher: poolNasta(T.omgangar), varning: '' };
@@ -437,10 +437,10 @@ function vyStart() {
       <button data-gor="lag" ${last ? 'disabled' : ''}>Läs in lagfil (CSV)</button>
       <button data-gor="ranking" ${last ? 'disabled' : ''}>Läs in rankingfil (CSV)</button>
       <button data-gor="nyttlag" ${last ? 'disabled' : ''}>Lägg till lag</button>
-      ${!last && T.lag.length > 1 && !(arPool() && T.lag.length < 6) && !(arGrupp() && T.lag.length < 2 * T.antalGrupper) && !(arCup() && T.lag.length < 4) ? `<button class="huvud" data-gor="lotta">${arCup() ? 'Lotta slutspelet' : 'Lotta omgång 1'}</button>` : ''}
+      ${!last && T.lag.length > 1 && !(arPool() && !poolIndelning(T.lag.length)) && !(arGrupp() && T.lag.length < 2 * T.antalGrupper) && !(arCup() && T.lag.length < 4) ? `<button class="huvud" data-gor="lotta">${arCup() ? 'Lotta slutspelet' : 'Lotta omgång 1'}</button>` : ''}
     </p>
     ${arGrupp() ? `<p class="liten">Gruppspel: alla möter alla i gruppen. ${T.lag.length && T.lag.length < 2 * T.antalGrupper ? '<strong>Varje grupp behöver minst 2 lag, välj färre grupper.</strong>' : T.lag.length ? `${T.antalGrupper} grupper med ${Math.floor(T.lag.length / T.antalGrupper)}–${Math.ceil(T.lag.length / T.antalGrupper)} lag, ${gruppRonder()} omgångar.` : ''}</p>` : ''}
-    ${arPool() ? `<p class="liten">Poolspel: fyra lag per pool, tre omgångar. ${T.lag.length && T.lag.length < 6 ? '<strong>Minst 6 lag krävs.</strong>' : T.lag.length ? `${poolIndelning(T.lag.length).pooler} pooler${poolIndelning(T.lag.length).tre ? `, varav ${poolIndelning(T.lag.length).tre} med tre lag` : ''}.` : ''}</p>` : ''}
+    ${arPool() ? `<p class="liten">Poolspel: fyra lag per pool, tre omgångar. Kräver 16, 32 eller 64 lag. ${T.lag.length && !poolIndelning(T.lag.length) ? `<strong>Nu är det ${T.lag.length} lag. Välj Gruppspel eller Schweizer, eller ändra antalet lag.</strong>` : T.lag.length ? `${poolIndelning(T.lag.length).pooler} pooler.` : ''}</p>` : ''}
     ${arCup() ? '<p class="liten">Direktutslagning: seedat efter ranking. Förlorarna i första matchen spelar en B-turnering. Minst 4 lag.</p>' : ''}
     <p class="rad"><button data-gor="kopia">Spara tävlingen</button>
       <button data-gor="oppna">Öppna sparad tävling</button>
@@ -682,10 +682,8 @@ function poolFordelning() {
   const u = poolUtfall(T.omgangar);
   const bokstaver = Object.keys(u.cuper);
   const antal = bokstaver.map(b => `${b}: ${u.cuper[b].length} lag`).join(', ');
-  const enLag = bokstaver.filter(b => u.cuper[b].length === 1);
   return `<section class="dolj"><h2>Slutspel efter poolspelet</h2>
     <p>${antal}. Lagen seedas efter ranking. Varje slutspel har högst ett lag från varje pool, så poolkamrater möts inte.</p>
-    ${enLag.length ? `<p class="liten">${enLag.join(', ')}-slutspelet har bara ett lag och spelas inte.</p>` : ''}
     <p class="rad"><button class="huvud" data-gor="slutspel">${T.cuper.length ? 'Gör om slutspelen' : 'Skapa slutspelen'}</button></p></section>`;
 }
 
