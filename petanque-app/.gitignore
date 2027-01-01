@@ -1,0 +1,11 @@
+node_modules/
+ut/
+test/test-lib.js
+privat/
+*.bak
+.DS_Store
+# Förrådets egen .gitignore utesluter alla .json och .csv. De här behövs och är påhittade eller ofarliga.
+!package.json
+!test/Deltagarlista.csv
+!test/Ranking.csv
+!test/Licensregister.csv

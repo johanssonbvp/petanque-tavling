@@ -1,0 +1,58 @@
+{
+  "name": "petanque-app",
+  "productName": "Petanque-app",
+  "version": "0.9.0",
+  "description": "Tävlingsprogram för petanque",
+  "author": "Pär Johansson",
+  "main": "program/main.js",
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0",
+    "playwright-core": "1.66.1"
+  },
+  "build": {
+    "appId": "se.petanqueapp.tavling",
+    "files": [
+      "program/**/*"
+    ],
+    "electronLanguages": [
+      "sv",
+      "en-US"
+    ],
+    "compression": "normal",
+    "directories": {
+      "output": "ut/windows"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Petanque-app",
+      "language": "1053",
+      "deleteAppDataOnUninstall": false,
+      "differentialPackage": false,
+      "artifactName": "Petanque-app installation.exe"
+    },
+    "publish": null
+  },
+  "private": true,
+  "scripts": {
+    "bygg": "node bygg.js",
+    "webb": "node publicera.js",
+    "test": "node bygg.js && node test/test.js && node test/test3.js && node test/test4.js && node test/test5.js && node test/test6.js && node test/test7.js",
+    "starta": "npm run bygg && electron .",
+    "exe": "npm run bygg && node bygg-windows.js"
+  }
+}

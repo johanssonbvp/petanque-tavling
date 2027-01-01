@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Petanque-app</title>
+<style>
+/*STIL*/
+</style>
+</head>
+<body>
+<header class="topp">
+  <div class="titel"><h1 id="namn"></h1><div class="under" id="under"></div></div>
+  <button id="angra">Ångra</button>
+  <button id="klocka">Klocka</button>
+  <select id="publikval" aria-label="Vad publikskärmen visar" style="color:#16242b">
+    <option value="vaxla">Växla automatiskt</option><option value="matcher">Bara matcher</option><option value="stallning">Bara ställning</option><option value="slutspel">Bara slutspel</option><option value="klocka">Bara klockan</option>
+  </select>
+  <button id="publik">Öppna publikskärm</button>
+</header>
+<nav aria-label="Arbetsgång">
+  <button data-vy="tavling">Tävling</button><button data-vy="lag">Skapa lag</button><button data-vy="lotta">Lotta lag</button>
+  <button data-vy="omgangar">Grundspelet</button><select id="valjOmgang" aria-label="Välj omgång" hidden></select>
+  <button data-vy="stallning">Ställning</button>
+  <button data-vy="slutspel">Slutspelet</button><select id="valjSlutspel" aria-label="Välj slutspel" hidden></select>
+  <button data-vy="dokument">Dokument</button><button data-vy="sakerhet">Säkerhet</button><button data-vy="hjalp">Hjälp</button>
+</nav>
+<div id="arbetsyta">
+<div id="sparfel" class="info fel" hidden>Det går inte att spara automatiskt. Spara en kopia som fil innan Ni stänger.</div>
+<main id="innehall"></main>
+</div>
+<div id="besked" role="status" hidden></div>
+<dialog id="fraga"></dialog>
+<dialog id="lagruta"></dialog>
+<dialog id="bytruta" aria-label="Byt spelare"></dialog>
+<dialog id="klockruta" aria-label="Klocka"></dialog>
+<input type="file" id="filval" hidden>
+<div id="utskrift"></div>
+<script>
+/*BLOSSOM*/
+</script>
+<script>
+/*LOGIK*/
+</script>
+<script>
+/*APP*/
+</script>
+</body>
+</html>
