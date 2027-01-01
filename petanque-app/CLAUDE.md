@@ -1,6 +1,6 @@
 # Petanque-app – instruktioner till Claude
 
-Tävlingsprogram för petanque till Windows, en nyskriven efterföljare till BouleApp 3.0 (ResultIT, 2017). Version 0.9.0. I 0.9 slogs projektet ihop med det äldre Mac-programmet "Petanque Tävling" (GitHub johanssonbvp/petanque-tavling). Det här projektet är huvudversionen.
+Tävlingsprogram för petanque till Windows, en nyskriven efterföljare till BouleApp 3.0 (ResultIT, 2017). Version 0.9.1. I 0.9 slogs projektet ihop med det äldre Mac-programmet "Petanque Tävling" (GitHub johanssonbvp/petanque-tavling). Det här projektet är huvudversionen.
 Projektet påbörjades i en vanlig Claude-chatt. Den här filen ersätter chattens historik.
 
 ## Så arbetar vi
@@ -27,6 +27,8 @@ Projektet påbörjades i en vanlig Claude-chatt. Den här filen ersätter chatte
 - Lag som utgår: ospelade matcher blir walkover 13–7 (`raknaWalkover`, körs efter varje ändring). Spelade resultat stryks (`struket`) eller räknas kvar, användaren väljer. Förvalt är stryk i Swiss och gruppspel, räkna kvar i Monrad. Kontrollera gärna regeln med en domare.
 - Direktutslagning: ett lag som stod över i omgång 1 går till B om det förlorar sin första match i A. Pekaren `S:id`. Äldre tävlingar har `F:id`, som ska fortsätta fungera.
 - `antalBanor` 0 = alla matcher får en egen bana. Annars delas lediga banor ut av `delaLedigaBanor`.
+- Spelarbyten ska inte synas i Tävlingsrapporten (beslut 1 jan 2027). De finns i loggen.
+- Frågor om appen går till johansson.bvp@gmail.com. Adressen står som `KONTAKT` i både `kalla/app.js` och `manual/manual.py`.
 - MXD = lag med spelare från olika klubbar. De lottas fritt.
 
 ## Regler i programmet
@@ -70,7 +72,3 @@ Sparat i programmet (localStorage): `petanque-app-v1` samt samma namn med tillä
 - Version 0.6 har startats i Windows 11 och kändes snabb. Installationsprogrammet är inte provat i Windows. Det är osignerat, så Windows kan visa en varning.
 - Uppladdning av resultatfilen till SBF Online.
 - Webbversionen i Safari på Mac, iPhone och iPad.
-
-## Öppna frågor till Pär
-1. Ska spelarbyten synas i Tävlingsrapporten? A) Ja, en rad med vem och när (rekommenderas). B) Nej.
-2. E-postadress för frågor om appen. Fylls i som `KONTAKT` i både `kalla/app.js` och `manual/manual.py`.

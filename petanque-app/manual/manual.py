@@ -6,7 +6,7 @@ from playwright.async_api import async_playwright
 bild=lambda n,t,b=100:f'<figure style="width:{b}%"><img src="b/{n}.png"><figcaption>{t}</figcaption></figure>'
 def tab(h,r): return '<table><thead><tr>'+''.join(f'<th>{x}</th>' for x in h)+'</tr></thead><tbody>'+''.join('<tr>'+''.join(f'<td>{y}</td>' for y in x)+'</tr>' for x in r)+'</tbody></table>'
 K=[]
-KONTAKT=''  # e-postadress för frågor
+KONTAKT="johansson.bvp@gmail.com"  # e-postadress för frågor
 def kap(t,h): K.append((t,h))
 kap('Kom igång',f'''
 <p>Petanque-app är ett Windowsprogram för den som leder en petanquetävling. Det lottar lagen, tar emot resultat, räknar ut ställningen och för lagen vidare till slutspel. Programmet behöver ingen internetanslutning.</p>
@@ -108,7 +108,7 @@ table{border-collapse:collapse;width:100%;margin:2mm 0 4mm;font-size:10pt}th{tex
 SVG='<svg viewBox="0 0 100 100"><rect width="100" height="100" rx="20" fill="#16242b"/><circle cx="43" cy="46" r="28" fill="#c4d0d4"/><circle cx="74" cy="74" r="12" fill="#f4bd1a"/></svg>'
 def html(sidor):
     toc=''.join(f'<a href="#k{i}"><span><b>{i}</b>&emsp;{t}</span><span>{sidor.get(i,"")}</span></a>' for i,(t,_) in enumerate(K,1))
-    return f'<!DOCTYPE html><html lang="sv"><head><meta charset="utf-8"><title>Manual för Petanque-app</title><style>{CSS}</style></head><body><div class="fram">{SVG}<h1>Petanque-app</h1><p>Manual för tävlingsledare</p><p class="v">Version 0.9 · januari 2027</p></div><section class="toc"><h2>Innehåll</h2>{toc}</section>'+''.join(f'<section id="k{i}"><h2>{i}&ensp;{t}</h2>{h}</section>' for i,(t,h) in enumerate(K,1))+'</body></html>'
+    return f'<!DOCTYPE html><html lang="sv"><head><meta charset="utf-8"><title>Manual för Petanque-app</title><style>{CSS}</style></head><body><div class="fram">{SVG}<h1>Petanque-app</h1><p>Manual för tävlingsledare</p><p class="v">Version 0.9.1 · januari 2027</p></div><section class="toc"><h2>Innehåll</h2>{toc}</section>'+''.join(f'<section id="k{i}"><h2>{i}&ensp;{t}</h2>{h}</section>' for i,(t,h) in enumerate(K,1))+'</body></html>'
 UT=ROT+'/ut/Petanque-app manual.pdf'
 async def main():
     async with async_playwright() as p:

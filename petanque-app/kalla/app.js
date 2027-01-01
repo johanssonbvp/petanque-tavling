@@ -22,7 +22,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // E-postadress för frågor om programmet. Visas på hjälpsidan när den är ifylld.
-const KONTAKT = "";
+const KONTAKT = "johansson.bvp@gmail.com";
 
 const FORMER = { monrad: "Monrad", swiss: "Swiss-Buchholz", pool: "Poolspel", cirkel: "Cirkelpool",
   mayo: "Mayo-pool", direkt: "Direktutslagning", grupp: "Gruppspel" };

@@ -1,7 +1,7 @@
 // Sparar appens filer i webbläsaren, så att den fungerar utan internet.
 // Versionen byts automatiskt av bygg.js när något har ändrats.
 // Namnet får inte börja på "petanque-", för träningsappen på samma adress rensar sådana filer.
-const PREFIX = "tavlingsapp-", LADA = PREFIX + "76a62727d8";
+const PREFIX = "tavlingsapp-", LADA = PREFIX + "43d842f5e9";
 const FILER = ["./", "index.html", "manifest.webmanifest", "ikon-192.png", "ikon-512.png", "manual.pdf"];
 
 self.addEventListener("install", e => e.waitUntil(caches.open(LADA).then(l => l.addAll(FILER.map(f => new Request(f, { cache: "reload" }))))));

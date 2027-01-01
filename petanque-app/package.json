@@ -1,7 +1,7 @@
 {
   "name": "petanque-app",
   "productName": "Petanque-app",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Tävlingsprogram för petanque",
   "author": "Pär Johansson",
   "main": "program/main.js",
